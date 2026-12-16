@@ -53,6 +53,23 @@ nav.leiste a {
   display: inline-block; padding: 12px 10px; color: var(--text-2); text-decoration: none; font-size: 14px;
 }
 nav.leiste a:hover, nav.leiste a:focus { color: var(--text); }
+nav.leiste a[aria-current="true"] { color: var(--text); box-shadow: inset 0 -2px 0 var(--serie-1); }
+/* Hinweis, dass die Leiste weitergeht: rechter Rand blendet aus, bis man am Ende ist */
+nav.leiste:not(.am-ende) { -webkit-mask-image: linear-gradient(to right, #000 82%, transparent); mask-image: linear-gradient(to right, #000 82%, transparent); }
+/* Inhaltsverzeichnis oben */
+.verzeichnis { margin-top: 14px; }
+.verzeichnis h2 { font-size: 15px; color: var(--text-2); font-weight: 600; margin: 0 0 8px; }
+.verzeichnis ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+@media (min-width: 720px) { .verzeichnis ul { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.verzeichnis a {
+  display: flex; gap: 10px; align-items: center; min-height: 56px; padding: 9px 12px; border-radius: 12px;
+  background: var(--flaeche); border: 1px solid var(--rand); color: var(--text); text-decoration: none;
+}
+.verzeichnis a:active { background: var(--flaeche-2); border-color: var(--serie-1); }
+.verzeichnis a:focus-visible { outline: 2px solid var(--serie-1); outline-offset: 2px; }
+.verzeichnis .zeichen { font-size: 20px; line-height: 1; flex: none; }
+.verzeichnis b { display: block; font-size: 14.5px; font-weight: 650; }
+.verzeichnis small { display: block; font-size: 12px; color: var(--text-2); line-height: 1.3; }
 section { margin-top: 26px; }
 h2 { font-size: 18px; margin: 0 0 4px; }
 .unter { color: var(--text-2); font-size: 13.5px; margin: 0 0 12px; }
@@ -135,9 +152,9 @@ footer { margin-top: 34px; color: var(--text-2); font-size: 12.5px; border-top: 
 </style>
 </head>
 <body>
-<nav class="leiste" aria-label="Bereiche">
+<nav class="leiste" id="leiste" aria-label="Bereiche">
   <div class="inhalt">
-    <a href="#uebersicht">Übersicht</a><a href="#maerkte">Märkte</a><a href="#firmen">Firmen</a><a href="#alarme">Alarme</a><a href="#guete">Wie gut ist die Prognose?</a><a href="#musterdepot">Musterdepot</a><a href="#zusammenhaenge">Zusammenhänge</a><a href="#technik">Technik</a>
+    <a href="#inhalt">↑ Inhalt</a><a href="#uebersicht">Übersicht</a><a href="#maerkte">Märkte</a><a href="#firmen">Firmen</a><a href="#alarme">Alarme</a><a href="#guete">Prognose-Güte</a><a href="#musterdepot">Musterdepot</a><a href="#zusammenhaenge">Zusammenhänge</a><a href="#technik">Technik</a>
   </div>
 </nav>
 <div class="inhalt">
@@ -146,6 +163,19 @@ footer { margin-top: 34px; color: var(--text-2); font-size: 12.5px; border-top: 
     <div class="stand">Stand: {{ stand }}<small>Alle Zeiten in deutscher Zeit · aktualisiert stündlich</small></div>
     <div class="hinweis-band" role="note">⚠️ Alle Prognosen sind eine <b>{{ hinweis }}</b>. Stündliche Kursbewegungen sind größtenteils Zufall.</div>
     <div id="warnungen"></div>
+    <nav class="verzeichnis" id="inhalt" aria-labelledby="h-inhalt">
+      <h2 id="h-inhalt">Inhalt – antippen, um direkt hinzuspringen</h2>
+      <ul>
+        <li><a href="#uebersicht"><span class="zeichen" aria-hidden="true">🚦</span><span><b>Übersicht</b><small>alle Märkte auf einen Blick</small></span></a></li>
+        <li><a href="#maerkte"><span class="zeichen" aria-hidden="true">📈</span><span><b>Märkte</b><small data-info="maerkte">Kurse und Prognosen</small></span></a></li>
+        <li><a href="#firmen"><span class="zeichen" aria-hidden="true">🏢</span><span><b>Firmen</b><small data-info="firmen">einzelne Aktien</small></span></a></li>
+        <li><a href="#alarme"><span class="zeichen" aria-hidden="true">🔔</span><span><b>Alarme</b><small data-info="alarme">letzte 7 Tage</small></span></a></li>
+        <li><a href="#guete"><span class="zeichen" aria-hidden="true">🎯</span><span><b>Prognose-Güte</b><small>Wie gut ist die Prognose?</small></span></a></li>
+        <li><a href="#musterdepot"><span class="zeichen" aria-hidden="true">💶</span><span><b>Musterdepot</b><small>Was wäre, wenn …?</small></span></a></li>
+        <li><a href="#zusammenhaenge"><span class="zeichen" aria-hidden="true">🔗</span><span><b>Zusammenhänge</b><small>wie die Märkte zusammenhängen</small></span></a></li>
+        <li><a href="#technik"><span class="zeichen" aria-hidden="true">⚙️</span><span><b>Technik</b><small>letzte Läufe</small></span></a></li>
+      </ul>
+    </nav>
   </header>
 
   <section id="uebersicht" aria-labelledby="h-uebersicht">
@@ -260,6 +290,42 @@ function kacheln(liste, zielId) {
   });
 }
 kacheln(HAUPT, "kacheln");
+
+/* ---------- Inhaltsverzeichnis: Zusatzinfos ---------- */
+(function () {
+  const info = (k, t) => { const e = document.querySelector('[data-info="' + k + '"]'); if (e) e.textContent = t; };
+  info("maerkte", HAUPT.length + " Märkte mit Kurs und Prognose");
+  info("firmen", FIRMEN.length ? FIRMEN.length + (FIRMEN.length === 1 ? " Firma" : " Firmen") : "noch keine eingetragen");
+  const n = D.alarme.length;
+  info("alarme", n ? n + (n === 1 ? " Alarm" : " Alarme") + " in 7 Tagen" : "keine in den letzten 7 Tagen");
+})();
+
+/* ---------- Leiste oben: zeigt, wo man gerade ist ---------- */
+(function () {
+  const leiste = document.getElementById("leiste");
+  const links = [...leiste.querySelectorAll("a")];
+  const ende = () => leiste.classList.toggle("am-ende", leiste.scrollLeft + leiste.clientWidth >= leiste.scrollWidth - 4);
+  leiste.addEventListener("scroll", ende, { passive: true });
+  window.addEventListener("resize", ende);
+  ende();
+  if (!("IntersectionObserver" in window)) return;
+  const ziele = links.map(a => document.getElementById(a.getAttribute("href").slice(1))).filter(Boolean);
+  const sichtbar = new Set();
+  let aktiv = null;
+  const markieren = () => {
+    const z = ziele.find(e => sichtbar.has(e));      // der oberste sichtbare Bereich
+    if (!z || z === aktiv) return;
+    aktiv = z;
+    links.forEach(a => a.setAttribute("aria-current", a.getAttribute("href") === "#" + z.id ? "true" : "false"));
+    const a = links.find(x => x.getAttribute("href") === "#" + z.id);
+    if (a) leiste.scrollTo({ left: a.offsetLeft - (leiste.clientWidth - a.offsetWidth) / 2, behavior: "smooth" });
+  };
+  const io = new IntersectionObserver(eintraege => {
+    eintraege.forEach(e => e.isIntersecting ? sichtbar.add(e.target) : sichtbar.delete(e.target));
+    markieren();
+  }, { rootMargin: "-60px 0px -55% 0px" });
+  ziele.forEach(e => io.observe(e));
+})();
 
 /* ---------- Märkte mit Charts ---------- */
 const BEREICHE = [["24 Std.", 24], ["7 Tage", 24 * 7], ["30 Tage", 24 * 30]];
