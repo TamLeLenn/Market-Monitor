@@ -63,13 +63,10 @@ Du brauchst: ein GitHub-Konto (kostenlos) und ein Smartphone. Dauer: etwa 20 Min
 ### Schritt 2 – Repository (Projektordner) anlegen
 
 1. Oben rechts auf **+** → **New repository**.
-2. *Repository name*: `markt-monitor`
+2. *Repository name*: z. B. `Market-Monitor`
 3. **Public** auswählen. (Nur bei öffentlichen Repositories sind GitHub Pages und die stündlichen Läufe
    kostenlos. Geheimnisse wie dein ntfy-Topic sind trotzdem geschützt, siehe Schritt 4.)
-4. **Keine** README, .gitignore oder Lizenz hinzufügen – das Repository muss leer bleiben.
-5. **Create repository**.
-
-Den Code lade ich (Claude) für dich hoch, sobald du mir den Namen nennst (z. B. `deinname/markt-monitor`).
+4. **Create repository** – und den Code dieses Projekts hineinladen.
 
 ### Schritt 3 – Den geheimen Kanalnamen festlegen und die ntfy-App einrichten
 
@@ -104,7 +101,8 @@ Optional (nur wenn du die Extras nutzt, siehe Abschnitt 8): `TELEGRAM_BOT_TOKEN`
 1. **Settings** → links **Pages**.
 2. Unter *Build and deployment* → *Source*: **GitHub Actions** auswählen. (Mehr ist nicht zu tun.)
 
-Das Dashboard erscheint nach dem ersten Lauf unter `https://DEINNAME.github.io/markt-monitor/`.
+Das Dashboard erscheint nach dem ersten Lauf unter `https://DEINNAME.github.io/REPOSITORY-NAME/`,
+also z. B. <https://tamlelenn.github.io/Market-Monitor/>.
 
 ### Schritt 6 – Erster Start
 
