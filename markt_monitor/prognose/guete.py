@@ -36,11 +36,11 @@ def _zeile(name: str, k: Kennzahlen) -> dict:
     }
 
 
-def _modellvergleich(k: Kennzahlen) -> str:
+def _modellvergleich(k: Kennzahlen, wer: str = "alle Märkte") -> str:
     teile = []
     for spalte, name in MODELLE.items():
         teile.append(f"{name} {_pp(k.fehler[spalte])}")
-    return "Ø Fehler aller Modelle (alle Märkte): " + " · ".join(teile) + "."
+    return f"Ø Fehler aller Modelle ({wer}): " + " · ".join(teile) + "."
 
 
 def guete_dashboard(cfg: Konfiguration, db: Datenbank) -> dict | None:
@@ -51,25 +51,37 @@ def guete_dashboard(cfg: Konfiguration, db: Datenbank) -> dict | None:
     schwelle = float(cfg.prognose["seitwaerts_anteil"])
     namen = {m.id: m.name for m in cfg.maerkte}
     zeilen, urteile = [], []
+    mit_firmen = bool(cfg.firmen)
+    gruppen = [("Alle großen Märkte" if mit_firmen else "Alle Märkte", cfg.hauptmaerkte), ("Alle Firmen", cfg.firmen)]
     gesamt_bt = None
     if not bt.empty:
-        for m in cfg.maerkte:
-            d = bt[bt["markt"] == m.id]
-            if d.empty:
+        for titel, liste in gruppen:
+            ids = [m.id for m in liste]
+            teil = bt[bt["markt"].isin(ids)]
+            if teil.empty:
                 continue
-            k = kennzahlen(d, schwelle)
-            urteile.append((m.name, k))
-            zeilen.append(_zeile(m.name, k))
-        gesamt_bt = kennzahlen(bt, schwelle)
-        zeilen.append(_zeile("Alle Märkte (Rückblick)", gesamt_bt))
+            for m in liste:
+                d = bt[bt["markt"] == m.id]
+                if d.empty:
+                    continue
+                k = kennzahlen(d, schwelle)
+                urteile.append((m.name, k))
+                zeilen.append(_zeile(m.name, k))
+            zeilen.append(_zeile(f"{titel} (Rückblick)", kennzahlen(teil, schwelle)))
+        gesamt_bt = kennzahlen(bt[bt["markt"].isin([m.id for m in cfg.maerkte])], schwelle)
     gesamt_live = None
     if not live.empty:
+        seit = datum_text(live["zeit"].min())
         gesamt_live = kennzahlen(live, schwelle)
-        zeilen.append(_zeile(f"Alle Märkte (live seit {datum_text(live['zeit'].min())})", gesamt_live))
-        for m in cfg.maerkte:
-            d = live[live["markt"] == m.id]
-            if len(d) >= 50:
-                zeilen.append(_zeile(f"{m.name} (live)", kennzahlen(d, schwelle)))
+        for titel, liste in gruppen:
+            teil = live[live["markt"].isin([m.id for m in liste])]
+            if teil.empty:
+                continue
+            zeilen.append(_zeile(f"{titel} (live seit {seit})", kennzahlen(teil, schwelle)))
+            for m in liste:
+                d = live[live["markt"] == m.id]
+                if len(d) >= 50:
+                    zeilen.append(_zeile(f"{m.name} (live)", kennzahlen(d, schwelle)))
 
     # Ehrliches Fazit
     fazit = []
@@ -105,7 +117,10 @@ def guete_dashboard(cfg: Konfiguration, db: Datenbank) -> dict | None:
     ]
     basis = gesamt_bt or gesamt_live
     if basis is not None:
-        erklaerung.append(_modellvergleich(basis))
+        erklaerung.append(_modellvergleich(basis, "alle Märkte und Firmen" if mit_firmen else "alle Märkte"))
+    if mit_firmen:
+        erklaerung.append("Firmen werden nach denselben Regeln geprüft wie die großen Märkte. Eine Firma erscheint hier erst, "
+                          "wenn es genug Kursgeschichte für einen ehrlichen Rückblick gibt (bei frischen Börsengängen nach einigen Monaten).")
 
     # Verlauf über die Zeit: Fehler relativ zu "bleibt gleich", gleitend über 4 Wochen
     verlauf = None
@@ -126,7 +141,8 @@ def guete_dashboard(cfg: Konfiguration, db: Datenbank) -> dict | None:
                 x = [int(pd.Timestamp(t).value // 10**6) for t in rel.index]   # deutsche Uhrzeit wie in allen Charts
             serien.append({"name": MODELLE[spalte], "werte": [None if not np.isfinite(v) else round(float(v), 2) for v in rel],
                            "farbe": FARBEN[spalte], "gestrichelt": spalte == "e_basis2"})
-        verlauf = {"titel": "Fehler im Vergleich zu „Kurs bleibt gleich“ über die Zeit (gleitend über 4 Wochen, alle Märkte). "
+        verlauf = {"titel": "Fehler im Vergleich zu „Kurs bleibt gleich“ über die Zeit (gleitend über 4 Wochen, "
+                            + ("alle Märkte und Firmen). " if mit_firmen else "alle Märkte). ") +
                             "Unter der 0-Linie = genauer, darüber = ungenauer.",
                    "x": x, "serien": serien, "referenz": 0, "referenz_name": "Kurs bleibt gleich", "stellen": 1}
     return {"fazit": " ".join(fazit), "erklaerung": erklaerung, "spalten": SPALTEN, "zeilen": zeilen, "verlauf": verlauf}

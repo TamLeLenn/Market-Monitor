@@ -36,8 +36,9 @@ def entkopplungsmodelle(cfg: Konfiguration, raster: Raster | None) -> dict[str, 
     r = raster.rendite[raster.rendite.index > ab].where(~raster.erste_stunde[raster.rendite.index > ab])
     korr = r.corr(min_periods=20)
     modelle = {}
+    haupt = raster.hauptmaerkte          # Vergleich immer nur mit den großen Märkten (auch für Firmen)
     for m in r.columns:
-        partner = [k for k in r.columns if k != m and pd.notna(korr.loc[m, k]) and abs(korr.loc[m, k]) >= 0.15]
+        partner = [k for k in haupt if k != m and pd.notna(korr.loc[m, k]) and abs(korr.loc[m, k]) >= 0.15]
         if not partner:
             continue
         mod = schaetze_entkopplungsmodell(r[m].to_numpy(), r[partner].to_numpy(), partner)

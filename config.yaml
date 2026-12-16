@@ -108,6 +108,74 @@ maerkte:
       tag_prozent: 5.0
 
 # ---------------------------------------------------------------------
+#  1b. Firmen (einzelne Aktien) – eigener Bereich im Dashboard
+# ---------------------------------------------------------------------
+#  Eine Firma hinzufügen: zwei Zeilen nach dem Muster unten ergänzen.
+#  Mehr braucht es nicht – Börse, Handelszeiten, Währung und Nachrichten-
+#  Suche werden aus dem Kürzel abgeleitet. Eine Firma entfernen: ihre
+#  zwei Zeilen löschen.
+#
+#  name:   Anzeigename
+#  ticker: Kürzel bei Yahoo Finance (auf finance.yahoo.com suchen).
+#          Ohne Endung = US-Börse (z. B. NVDA), .DE = Xetra (z. B. RHM.DE),
+#          .L = London, .PA = Paris, .SW = Schweiz, .T = Tokio, .HK = Hongkong
+#
+#  Optional je Firma (sonst automatisch):
+#    stichworte: [Begriffe, für, Schlagzeilen]   Standard: der Name
+#    suche:      Suchbegriff für Google News      Standard: "<Name> Aktie"
+#    kalender:   Börsenkalender (siehe oben)      Standard: aus der Endung
+#    alarme:     eigene Schwellen nur für diese Firma
+#
+#  Firmen laufen überall mit: Alarme, Prognose, Musterdepot und
+#  Wochenbericht (dort jeweils als eigener Block "Firmen").
+#  Die Prognose der großen Märkte bleibt davon unberührt.
+#  Neue Firmen: Beim nächsten stündlichen Lauf werden ihre Kurse geladen
+#  und die Modelle neu trainiert (dieser eine Lauf dauert dann einige Minuten).
+#  Eine Prognose gibt es erst, wenn genug Kursgeschichte für einen
+#  ehrlichen Rückblick-Test vorhanden ist (bei frischen Börsengängen
+#  dauert das einige Monate).
+# ---------------------------------------------------------------------
+firmen:
+  - name: Nvidia
+    ticker: "NVDA"
+    stichworte: [nvidia, Jensen Huang, NVDA]
+
+  - name: Anthropic
+    ticker: "ANT"
+    stichworte: [anthropic, Dario Amodei]
+
+  - name: Oracle
+    ticker: "ORCL"
+    stichworte: [oracle, Larry Ellison, ORCL]
+
+  - name: Rheinmetall
+    ticker: "RHM.DE"
+    stichworte: [rheinmetall, Papperger]
+
+  - name: Ivanhoe Mines
+    ticker: "IVN.TO"              # Börse Toronto, Kurs in kanadischen Dollar
+    stichworte: [ivanhoe, Robert Friedland, Kamoa-Kakula]
+
+  - name: Lundin Mining
+    ticker: "LUN.TO"              # Börse Toronto, Kurs in kanadischen Dollar
+    stichworte: [lundin mining]
+
+  - name: Vertiv
+    ticker: "VRT"
+    stichworte: [vertiv]
+
+  - name: GE Vernova
+    ticker: "GEV"
+    stichworte: [ge vernova, vernova]
+
+# Alarm-Schwellen für alle Firmen (einzelne Aktien schwanken stärker als
+# ganze Märkte). Alles, was hier nicht steht, gilt wie im Abschnitt "alarme".
+firmen_alarme:
+  stunde_prozent: 3.0           # Regel a) ab 3 % in einer Stunde
+  tag_prozent: 4.0              # Regel b) ab 4 % seit dem letzten Schlusskurs
+  luecke_prozent: 3.0           # Regel e) Eröffnungslücke ab 3 %
+
+# ---------------------------------------------------------------------
 #  2. Alarm-Regeln ("drastisch")
 # ---------------------------------------------------------------------
 alarme:

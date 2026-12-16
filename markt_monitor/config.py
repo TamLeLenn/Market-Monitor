@@ -18,6 +18,15 @@ PROJEKT = Path(__file__).resolve().parent.parent
 MARKT_TYPEN = ("index", "aktie", "devisen", "rohstoff", "krypto")
 KANAELE = ("ntfy", "telegram", "beide")
 
+# Firmen: Börsenkalender und Währung aus der Endung des Yahoo-Kürzels (z. B. RHM.DE -> Xetra, Euro)
+ENDUNGEN = {
+    "": ("XNYS", "USD"), "DE": ("XETR", "EUR"), "F": ("XFRA", "EUR"), "L": ("XLON", "GBp"),
+    "PA": ("XPAR", "EUR"), "AS": ("XAMS", "EUR"), "MI": ("XMIL", "EUR"), "MC": ("XMAD", "EUR"),
+    "BR": ("XBRU", "EUR"), "VI": ("XWBO", "EUR"), "HE": ("XHEL", "EUR"), "SW": ("XSWX", "CHF"),
+    "ST": ("XSTO", "SEK"), "CO": ("XCSE", "DKK"), "OL": ("XOSL", "NOK"), "T": ("XTKS", "JPY"),
+    "HK": ("XHKG", "HKD"), "TO": ("XTSE", "CAD"),
+}
+
 
 class KonfigFehler(Exception):
     """Fehler in config.yaml."""
@@ -34,10 +43,16 @@ class Markt:
     suche: str = ""
     nachkommastellen: int = 2
     alarme: dict[str, Any] = field(default_factory=dict)
+    gruppe: str = "markt"          # "markt" = große Märkte, "firma" = einzelne Aktie aus "firmen:"
+    waehrung: str = ""             # nur zur Anzeige (Firmen), z. B. USD oder EUR
 
     @property
     def rund_um_die_uhr(self) -> bool:
         return self.kalender == "24/7"
+
+    @property
+    def ist_firma(self) -> bool:
+        return self.gruppe == "firma"
 
 
 @dataclass
@@ -53,6 +68,14 @@ class Konfiguration:
     pfad: Path = PROJEKT / "config.yaml"
 
     # -- Hilfen -----------------------------------------------------------
+    @property
+    def hauptmaerkte(self) -> list[Markt]:
+        return [m for m in self.maerkte if not m.ist_firma]
+
+    @property
+    def firmen(self) -> list[Markt]:
+        return [m for m in self.maerkte if m.ist_firma]
+
     def markt(self, markt_id: str) -> Markt:
         for m in self.maerkte:
             if m.id == markt_id:
@@ -104,6 +127,13 @@ _ALARM_STANDARD = {
     "sperre_stunden": 3,
     "sperre_ausnahme_prozentpunkte": 1.0,
     "hohe_prioritaet": ["c", "d"],
+}
+
+# Einzelne Aktien schwanken stärker als ganze Märkte -> eigene (höhere) Schwellen
+_FIRMEN_ALARM_STANDARD = {
+    "stunde_prozent": 3.0,
+    "tag_prozent": 4.0,
+    "luecke_prozent": 3.0,
 }
 
 _STANDARD = {
@@ -167,6 +197,13 @@ def lade_konfiguration(pfad: str | Path | None = None) -> Konfiguration:
         raise KonfigFehler("config.yaml muss aus Abschnitten wie 'maerkte:' und 'alarme:' bestehen.")
 
     maerkte = _lies_maerkte(roh.get("maerkte"))
+    firmen_alarme = dict(_FIRMEN_ALARM_STANDARD)
+    firmen_alarme.update(roh.get("firmen_alarme") or {})
+    unbekannt = set(firmen_alarme) - set(_ALARM_STANDARD)
+    if unbekannt:
+        raise KonfigFehler(f"firmen_alarme: unbekannte Einstellung(en) {sorted(unbekannt)}. "
+                           f"Erlaubt sind: {sorted(_ALARM_STANDARD)}")
+    maerkte += _lies_firmen(roh.get("firmen"), {m.id for m in maerkte}, firmen_alarme)
     alarme = _zusammenfuehren(_ALARM_STANDARD, roh.get("alarme"))
     _pruefe_alarme(alarme, "alarme")
     for m in maerkte:
@@ -224,6 +261,52 @@ def _lies_maerkte(eintraege: Any) -> list[Markt]:
             )
         )
     return maerkte
+
+
+def _kennung(name: str) -> str:
+    """'Rheinmetall' -> 'rheinmetall', 'Coca-Cola' -> 'coca_cola', 'Münchener Rück' -> 'muenchener_rueck'."""
+    t = name.lower()
+    for a, b in (("ä", "ae"), ("ö", "oe"), ("ü", "ue"), ("ß", "ss"), ("&", "_und_")):
+        t = t.replace(a, b)
+    t = re.sub(r"[^a-z0-9]+", "_", t).strip("_")
+    return t or "firma"
+
+
+def _lies_firmen(eintraege: Any, belegt: set[str], firmen_alarme: dict) -> list[Markt]:
+    """Abschnitt 'firmen:' – je Firma genügen Name und Yahoo-Kürzel, der Rest wird ergänzt."""
+    if eintraege is None:
+        return []
+    if not isinstance(eintraege, list):
+        raise KonfigFehler("Abschnitt 'firmen:' muss eine Liste sein (jede Firma beginnt mit '- name: …').")
+    firmen: list[Markt] = []
+    for nr, e in enumerate(eintraege, start=1):
+        if not isinstance(e, dict):
+            raise KonfigFehler(f"Firma Nr. {nr}: Eintrag muss mit '- name: …' beginnen.")
+        for pflicht in ("name", "ticker"):
+            if not e.get(pflicht):
+                raise KonfigFehler(f"Firma Nr. {nr} ({e.get('name', '?')}): '{pflicht}' fehlt.")
+        name, ticker = str(e["name"]).strip(), str(e["ticker"]).strip().upper()
+        mid = str(e.get("id") or _kennung(name))
+        if not re.fullmatch(r"[a-z0-9_]+", mid):
+            raise KonfigFehler(f"Firma '{name}': id '{mid}' – nur Kleinbuchstaben, Ziffern und _ erlaubt.")
+        if mid in belegt:
+            raise KonfigFehler(f"Firma '{name}': Die Kennung '{mid}' ist schon vergeben. "
+                               f"Bitte bei dieser Firma eine eigene 'id:' angeben (z. B. {mid}_aktie).")
+        belegt.add(mid)
+        endung = ticker.rsplit(".", 1)[1] if "." in ticker else ""
+        kalender, waehrung = ENDUNGEN.get(endung, (None, ""))
+        kalender = str(e.get("kalender") or kalender or "")
+        if not kalender:
+            raise KonfigFehler(f"Firma '{name}': Börse zum Kürzel '{ticker}' unbekannt. "
+                               f"Bitte 'kalender:' angeben (z. B. XETR, XNYS, XLON).")
+        stichworte = [str(s) for s in (e.get("stichworte") or [])] or [name.lower()]
+        alarme = {**firmen_alarme, **dict(e.get("alarme") or {})}
+        firmen.append(Markt(
+            id=mid, name=name, ticker=ticker, typ="aktie", kalender=kalender, stichworte=stichworte,
+            suche=str(e.get("suche") or f"{name} Aktie"), nachkommastellen=int(e.get("nachkommastellen", 2)),
+            alarme=alarme, gruppe="firma", waehrung=str(e.get("waehrung") or waehrung),
+        ))
+    return firmen
 
 
 def _pruefe_alarme(a: dict, wo: str) -> None:

@@ -8,6 +8,7 @@ Regeln (bewusst einfach und streng):
   Im Backtest: Stundenkurse aus dem Raster.
 - Kosten je Hin- und Rückkauf nach Markttyp (Spread/Gebühren), siehe config.yaml.
 - Vergleich: "einfach halten" = 1.000 € je Markt die ganze Woche liegen lassen.
+- Große Märkte und Firmen werden getrennt ausgewiesen (gleiche Regeln).
 Steuern, Mindestgebühren und Finanzierungskosten von Leerverkäufen sind nicht enthalten.
 """
 from __future__ import annotations
@@ -39,6 +40,24 @@ FARBEN = {
     "gbm_kaufen": ("#d28e05", False),
     "trend_kaufen": ("#e24d8b", False),
 }
+
+
+GRUPPEN = {"markt": "Große Märkte", "firma": "Firmen"}
+
+
+def gruppe_von(cfg: Konfiguration, markt_id: str) -> str | None:
+    """'markt' oder 'firma'; None für Märkte, die nicht mehr in config.yaml stehen."""
+    for m in cfg.maerkte:
+        if m.id == markt_id:
+            return m.gruppe
+    return None
+
+
+def _mit_gruppe(cfg: Konfiguration, d: pd.DataFrame) -> pd.DataFrame:
+    if d.empty:
+        return d.assign(gruppe=pd.Series(dtype=object))
+    d = d.assign(gruppe=d["markt"].map(lambda m: gruppe_von(cfg, m)))
+    return d[d["gruppe"].notna()]
 
 
 def woche_von(zeiten) -> pd.Series:
@@ -87,7 +106,9 @@ def handel(cfg: Konfiguration, df: pd.DataFrame, rendite: pd.Series, quelle: str
     return t.groupby(["woche", "quelle", "markt", "variante"], as_index=False).sum(numeric_only=True)
 
 
-def halten(cfg: Konfiguration, raster: Raster, wochen: list[str], quelle: str) -> pd.DataFrame:
+def halten(cfg: Konfiguration, raster: Raster, wochen: list[str], quelle: str,
+           maerkte: set[str] | None = None) -> pd.DataFrame:
+    """Vergleich "einfach halten" – nur für Märkte/Firmen, für die es auch Vorschläge gab (maerkte)."""
     einsatz = float(cfg.musterdepot["einsatz_pro_signal_eur"])
     zeilen = []
     for w in wochen:
@@ -97,6 +118,8 @@ def halten(cfg: Konfiguration, raster: Raster, wochen: list[str], quelle: str) -
         if len(fenster) < 2:
             continue
         for m in raster.maerkte:
+            if maerkte is not None and m not in maerkte:
+                continue
             s = fenster[m].dropna()
             if len(s) < 2 or s.iloc[0] <= 0:
                 continue
@@ -116,7 +139,7 @@ def aktualisiere_musterdepot(cfg: Konfiguration, db: Datenbank, raster: Raster |
         t = handel(cfg, bt, bt["ist"], "backtest")
         teile.append(t)
         if raster is not None:
-            teile.append(halten(cfg, raster, sorted(woche_von(bt["zeit"]).unique()), "backtest"))
+            teile.append(halten(cfg, raster, sorted(woche_von(bt["zeit"]).unique()), "backtest", set(bt["markt"])))
     live = live_tabelle(db)
     if not live.empty:
         live = live.reset_index(drop=True)
@@ -124,7 +147,7 @@ def aktualisiere_musterdepot(cfg: Konfiguration, db: Datenbank, raster: Raster |
         r = r.where(np.isfinite(r) & live["livepreis"].gt(0) & live["ausstiegspreis"].gt(0), live["ist"])
         teile.append(handel(cfg, live, r, "live"))
         if raster is not None:
-            teile.append(halten(cfg, raster, sorted(woche_von(live["zeit"]).unique()), "live"))
+            teile.append(halten(cfg, raster, sorted(woche_von(live["zeit"]).unique()), "live", set(live["markt"])))
     teile = [t for t in teile if t is not None and not t.empty]
     gesamt = pd.concat(teile, ignore_index=True) if teile else pd.DataFrame()
     db.con.execute("DELETE FROM musterdepot")
@@ -162,49 +185,66 @@ def _wochen_text(w: str) -> str:
     return f"KW {a.isocalendar().week} ({a.strftime('%d.%m.')}–{(a + pd.Timedelta(days=6)).strftime('%d.%m.%Y')})"
 
 
+def _rueckblick_satz(bt: pd.DataFrame, gruppe: str, einsatz: float) -> str:
+    g = bt[bt["variante"] == "gesamt_kaufen"]
+    h = bt[bt["variante"] == "halten"]
+    n_g = int(g["trades"].sum())
+    wer = "je Markt" if gruppe == "markt" else "je Firma"
+    vorne = f"{GRUPPEN[gruppe]} – Rückblick: "
+    if n_g == 0:
+        satz = (vorne + "Die Gesamtprognose hat im Testzeitraum praktisch nie „steigt“ gesagt – sie traut den "
+                "Einzelmodellen zu Recht nicht (siehe „Wie gut ist die Prognose?“). Daher gab es keine Käufe. ")
+    else:
+        satz = (vorne + f"Hätte man jeden Kaufvorschlag der Gesamtprognose befolgt ({zahl(einsatz, 0)} € je Vorschlag, je eine Stunde), "
+                f"wären das {zahl(n_g, 0)} Käufe mit {euro(g['gewinn_netto'].sum())} nach Kosten gewesen. ")
+    return satz + f"Einfach halten ({zahl(einsatz, 0)} € {wer}) hätte {euro(h['gewinn_netto'].sum())} gebracht."
+
+
 def depot_dashboard(cfg: Konfiguration, db: Datenbank, jetzt: pd.Timestamp) -> dict | None:
-    d = db.tabelle("SELECT * FROM musterdepot")
+    d = _mit_gruppe(cfg, db.tabelle("SELECT * FROM musterdepot"))
     if d.empty:
         return None
     einsatz = float(cfg.musterdepot["einsatz_pro_signal_eur"])
     spalten = ["Strategie", "Ergebnis nach Kosten", "Trades", "davon im Plus", "vor Kosten"]
+    gruppen = [g for g in GRUPPEN if g in set(d["gruppe"])]
+    mehrere = len(gruppen) > 1
     tabellen, texte = [], []
+
+    def tabellen_fuer(titel: str, teil: pd.DataFrame) -> None:
+        for gr in gruppen:
+            t = teil[teil["gruppe"] == gr]
+            if t.empty:
+                continue
+            tabellen.append({"titel": (f"{GRUPPEN[gr]}: " if mehrere else "") + titel, "spalten": spalten,
+                             "zeilen": _tabelle(t), "gruppe": gr})
+
     aktuelle_woche = woche_von([jetzt]).iloc[0]
     live = d[d["quelle"] == "live"]
     if not live.empty:
         fertig = sorted(w for w in live["woche"].unique() if w < aktuelle_woche)
         if fertig:
             w = fertig[-1]
-            tabellen.append({"titel": "Live – letzte abgeschlossene Woche: " + _wochen_text(w), "spalten": spalten,
-                             "zeilen": _tabelle(live[live["woche"] == w])})
+            tabellen_fuer("Live – letzte abgeschlossene Woche: " + _wochen_text(w), live[live["woche"] == w])
         if aktuelle_woche in set(live["woche"]):
-            tabellen.append({"titel": "Live – laufende Woche (bis jetzt)", "spalten": spalten,
-                             "zeilen": _tabelle(live[live["woche"] == aktuelle_woche])})
+            tabellen_fuer("Live – laufende Woche (bis jetzt)", live[live["woche"] == aktuelle_woche])
         if len(live["woche"].unique()) > 1:
-            tabellen.append({"titel": f"Live – seit Start ({datum_text(pd.Timestamp(min(live['woche'])))})",
-                             "spalten": spalten, "zeilen": _tabelle(live)})
+            tabellen_fuer(f"Live – seit Start ({datum_text(pd.Timestamp(min(live['woche'])))})", live)
     bt = d[d["quelle"] == "backtest"]
     if not bt.empty:
         wochen = sorted(bt["woche"].unique())
-        tabellen.append({"titel": f"Rückblick (Backtest): {len(wochen)} Wochen ab {datum_text(pd.Timestamp(wochen[0]))}",
-                         "spalten": spalten, "zeilen": _tabelle(bt)})
-        g = bt[bt["variante"] == "gesamt_kaufen"]
-        h = bt[bt["variante"] == "halten"]
-        n_g = int(g["trades"].sum())
-        satz = (f"Rückblick: Hätte man jeden Kaufvorschlag der Gesamtprognose befolgt ({zahl(einsatz, 0)} € je Vorschlag, je eine Stunde), "
-                f"wären das {zahl(n_g, 0)} Käufe mit {euro(g['gewinn_netto'].sum())} nach Kosten gewesen. ")
-        if n_g == 0:
-            satz = ("Rückblick: Die Gesamtprognose hat im Testzeitraum praktisch nie „steigt“ gesagt – sie traut den "
-                    "Einzelmodellen zu Recht nicht (siehe „Wie gut ist die Prognose?“). Daher gab es keine Käufe. ")
-        satz += f"Einfach halten (1.000 € je Markt) hätte {euro(h['gewinn_netto'].sum())} gebracht."
-        texte.append(satz)
+        tabellen_fuer(f"Rückblick (Backtest): {len(wochen)} Wochen ab {datum_text(pd.Timestamp(wochen[0]))}", bt)
+        for gr in gruppen:
+            t = bt[bt["gruppe"] == gr]
+            if not t.empty:
+                texte.append(_rueckblick_satz(t, gr, einsatz))
         einzel = []
         for var in ("analog_kaufen", "gbm_kaufen", "trend_kaufen"):
             s = bt[bt["variante"] == var]
             if s["trades"].sum():
                 einzel.append(f"{EINZEL[var]}: {euro(s['gewinn_netto'].sum())} bei {zahl(s['trades'].sum(), 0)} Käufen")
         if einzel:
-            texte.append("Wer stattdessen jedem Kaufsignal eines Einzelmodells gefolgt wäre: " + "; ".join(einzel) + " (nach Kosten).")
+            texte.append("Wer stattdessen jedem Kaufsignal eines Einzelmodells gefolgt wäre"
+                         + (" (große Märkte und Firmen zusammen)" if mehrere else "") + ": " + "; ".join(einzel) + " (nach Kosten).")
     # Verlauf: kumuliertes Ergebnis nach Kosten je Woche (Backtest, danach live)
     verlauf = None
     alle = pd.concat([bt, live[~live["woche"].isin(set(bt["woche"]))] if not live.empty else live])
@@ -217,34 +257,26 @@ def depot_dashboard(cfg: Konfiguration, db: Datenbank, jetzt: pd.Timestamp) -> d
             farbe, gestrichelt = FARBEN[var]
             serien.append({"name": VARIANTEN[var], "werte": [round(float(v), 2) for v in s],
                            "farbe": farbe, "gestrichelt": gestrichelt})
-        verlauf = {"titel": "Kumuliertes Ergebnis nach Kosten in € (je Woche, alle Märkte zusammen)",
+        wer = "alle großen Märkte und Firmen zusammen" if mehrere else "alle Märkte zusammen"
+        verlauf = {"titel": f"Kumuliertes Ergebnis nach Kosten in € (je Woche, {wer})",
                    "x": x, "serien": serien, "referenz": 0, "referenz_name": "±0 €", "stellen": 0}
-    typnamen = {"index": "Indizes", "aktie": "Aktien", "devisen": "Devisen", "rohstoff": "Rohstoffe", "krypto": "Krypto"}
+    typnamen = {"index": "Indizes", "aktie": "Aktien/Firmen", "devisen": "Devisen", "rohstoff": "Rohstoffe", "krypto": "Krypto"}
     kosten = ", ".join(f"{typnamen.get(t, t)} {zahl(v, 2)} %" for t, v in cfg.musterdepot["kosten_prozent"].items())
     hinweise = [
         "Strategien: „Gesamtprognose: kaufen“ = bei jeder Prognose „steigt“ kaufen; „+ leerverkaufen“ = zusätzlich bei „fällt“ auf fallende Kurse setzen; "
         "„Modell A/B/Trend: kaufen“ = jedem Kaufsignal eines Einzelmodells folgen (erwartete Änderung mindestens ¼ der üblichen Stundenschwankung).",
         f"Regeln: {zahl(einsatz, 0)} € je Vorschlag für genau eine Stunde. Einstieg zum Kurs bei der Prognose, Ausstieg zum Kurs eine Stunde später. "
         f"Kosten je Kauf + Verkauf: {kosten}. Steuern, Mindestgebühren und Leihgebühren für Leerverkäufe sind nicht enthalten.",
-        "„Einfach halten“ legt je Markt 1.000 € für die ganze Woche an (Montag bis Sonntag) – das ist der Vergleich, den jede Strategie schlagen müsste.",
+        f"„Einfach halten“ legt je Markt bzw. je Firma {zahl(einsatz, 0)} € für die ganze Woche an (Montag bis Sonntag) – das ist der Vergleich, den jede Strategie schlagen müsste.",
         "Das Musterdepot ist eine Rechnung, kein echtes Depot. Schätzung, keine Anlageberatung.",
     ]
+    if any(m.ist_firma for m in cfg.maerkte):
+        hinweise.insert(2, "Große Märkte und Firmen werden getrennt ausgewiesen, aber nach denselben Regeln gerechnet. "
+                           "Eine Firma zählt hier erst mit (auch bei „einfach halten“), wenn es für sie Prognosen gibt.")
     return {"texte": texte, "tabellen": tabellen, "verlauf": verlauf, "hinweise": hinweise}
 
 
-def wochenbericht_text(cfg: Konfiguration, db: Datenbank, jetzt: pd.Timestamp) -> tuple[str, str] | None:
-    """Titel + Text für den wöchentlichen Push (Sonntag) – über die gerade zu Ende gehende Woche."""
-    d = db.tabelle("SELECT * FROM musterdepot WHERE quelle = 'live'")
-    w = woche_von([jetzt]).iloc[0]
-    woche = d[d["woche"] == w] if not d.empty else d
-    quelle = "live"
-    if woche.empty:
-        bt = db.tabelle("SELECT * FROM musterdepot WHERE quelle = 'backtest'")
-        if bt.empty:
-            return None
-        w = sorted(bt["woche"].unique())[-1]
-        woche = bt[bt["woche"] == w]
-        quelle = "Backtest"
+def _bericht_zeilen(woche: pd.DataFrame, gruppe: str) -> list[str]:
     zeilen = []
     for var in ("gesamt_kaufen", "gesamt_beide", "analog_kaufen", "gbm_kaufen", "trend_kaufen", "halten"):
         s = woche[woche["variante"] == var]
@@ -253,9 +285,41 @@ def wochenbericht_text(cfg: Konfiguration, db: Datenbank, jetzt: pd.Timestamp) -
         if n == 0:
             zeilen.append(f"• {name}: keine Käufe")
         elif var == "halten":
-            zeilen.append(f"• {name}: {euro(s['gewinn_netto'].sum())} ({n} Märkte, davon {int(s['treffer'].sum())} im Plus)")
+            wer = ("Markt" if n == 1 else "Märkte") if gruppe == "markt" else ("Firma" if n == 1 else "Firmen")
+            zeilen.append(f"• {name}: {euro(s['gewinn_netto'].sum())} ({n} {wer}, davon {int(s['treffer'].sum())} im Plus)")
         else:
-            zeilen.append(f"• {name}: {euro(s['gewinn_netto'].sum())} ({n} Trades, {zahl(100 * s['treffer'].sum() / n, 0)} % im Plus)")
+            zeilen.append(f"• {name}: {euro(s['gewinn_netto'].sum())} ({n} {'Trade' if n == 1 else 'Trades'}, "
+                          f"{zahl(100 * s['treffer'].sum() / n, 0)} % im Plus)")
+    return zeilen
+
+
+def wochenbericht_text(cfg: Konfiguration, db: Datenbank, jetzt: pd.Timestamp) -> tuple[str, str] | None:
+    """Titel + Text für den wöchentlichen Push (Sonntag) – über die gerade zu Ende gehende Woche.
+
+    Große Märkte und Firmen stehen als eigene Blöcke darin; der Titel nennt die Summe.
+    """
+    d = _mit_gruppe(cfg, db.tabelle("SELECT * FROM musterdepot WHERE quelle = 'live'"))
+    w = woche_von([jetzt]).iloc[0]
+    woche = d[d["woche"] == w] if not d.empty else d
+    quelle = "live"
+    if woche.empty:
+        bt = _mit_gruppe(cfg, db.tabelle("SELECT * FROM musterdepot WHERE quelle = 'backtest'"))
+        if bt.empty:
+            return None
+        w = sorted(bt["woche"].unique())[-1]
+        woche = bt[bt["woche"] == w]
+        quelle = "Backtest"
+    firmen_da = any(m.ist_firma for m in cfg.maerkte)
+    bloecke = []
+    for gr in GRUPPEN:
+        teil = woche[woche["gruppe"] == gr]
+        if gr == "firma" and not firmen_da:
+            continue
+        kopf = f"{GRUPPEN[gr]}:" if firmen_da else ""
+        if gr == "firma" and teil.empty:
+            bloecke.append(f"{kopf}\n• noch keine Daten in dieser Woche")
+            continue
+        bloecke.append("\n".join(([kopf] if kopf else []) + _bericht_zeilen(teil, gr)))
     g = woche[woche["variante"] == "gesamt_kaufen"]
     kw = _wochen_text(w).split(" (")[0]
     if int(g["trades"].sum()) == 0:
@@ -263,6 +327,6 @@ def wochenbericht_text(cfg: Konfiguration, db: Datenbank, jetzt: pd.Timestamp) -
     else:
         titel = f"📊 Musterdepot {kw}: {euro(g['gewinn_netto'].sum())} mit allen Kaufvorschlägen"
     text = (f"Was wäre diese Woche passiert, wenn man allen Vorschlägen gefolgt wäre? ({quelle}, nach Kosten, "
-            f"{zahl(float(cfg.musterdepot['einsatz_pro_signal_eur']), 0)} € je Vorschlag)\n\n" + "\n".join(zeilen) +
+            f"{zahl(float(cfg.musterdepot['einsatz_pro_signal_eur']), 0)} € je Vorschlag)\n\n" + "\n\n".join(bloecke) +
             "\n\nSchätzung, keine Anlageberatung.")
     return titel, text

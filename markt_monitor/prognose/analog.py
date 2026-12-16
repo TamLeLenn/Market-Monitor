@@ -34,7 +34,7 @@ def analog_tabelle(g: Grundlagen, m: str, laenge: int) -> AnalogTabelle:
     p = muster(g, m, laenge, gewicht_eigen=2.0)
     y = ziel_normiert(g, m).to_numpy(dtype=float)
     ist = g.raster.ziel()[m].to_numpy(dtype=float)
-    start = g.raster.zeiten.get_indexer([g.start])[0] + laenge
+    start = g.raster.zeiten.get_indexer([g.start_fuer(m)])[0] + laenge
     gueltig = np.isfinite(y)
     gueltig[:max(start, 0)] = False
     return AnalogTabelle(g.raster.zeiten, p, y, ist, np.flatnonzero(gueltig))

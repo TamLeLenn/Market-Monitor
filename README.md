@@ -1,8 +1,9 @@
 # Markt-Monitor
 
-Überwacht stündlich DAX, S&P 500, Nikkei 225, Euro/US-Dollar, Brent-Öl, Gold und Bitcoin,
-schickt bei starken Bewegungen eine Push-Nachricht aufs Handy, erstellt für jeden offenen Markt
-eine Prognose für die nächste Stunde und prüft ehrlich, wie gut diese Prognosen wirklich sind.
+Überwacht stündlich DAX, S&P 500, Nikkei 225, Euro/US-Dollar, Brent-Öl, Gold und Bitcoin – dazu
+frei wählbare **Firmen** (zurzeit Nvidia, Anthropic, Oracle, Rheinmetall, Ivanhoe Mines, Lundin Mining,
+Vertiv und GE Vernova) –, schickt bei starken Bewegungen eine Push-Nachricht aufs Handy, erstellt für jeden
+offenen Markt eine Prognose für die nächste Stunde und prüft ehrlich, wie gut diese Prognosen wirklich sind.
 
 Alles läuft kostenlos auf GitHub: GitHub Actions rechnet jede Stunde, GitHub Pages zeigt das Dashboard.
 Du brauchst keinen eigenen Server und keinen Computer, der durchläuft.
@@ -16,7 +17,7 @@ Du brauchst keinen eigenen Server und keinen Computer, der durchläuft.
 
 1. [Was der Markt-Monitor macht](#1-was-der-markt-monitor-macht)
 2. [Einrichtung Schritt für Schritt](#2-einrichtung-schritt-für-schritt)
-3. [Märkte hinzufügen oder entfernen](#3-märkte-hinzufügen-oder-entfernen)
+3. [Märkte hinzufügen oder entfernen](#3-märkte-hinzufügen-oder-entfernen) – und [Firmen](#firmen-hinzufügen-oder-entfernen)
 4. [Die Alarmregeln](#4-die-alarmregeln)
 5. [Die Prognose](#5-die-prognose)
 6. [Wie gut ist die Prognose? – Ehrliche Ergebnisse](#6-wie-gut-ist-die-prognose--ehrliche-ergebnisse)
@@ -168,6 +169,39 @@ Entfernen: den Block des Marktes löschen. Beim nächsten Lauf werden für einen
 Auch alle **Alarmschwellen**, die **Prognose-Einstellungen** und die **Kosten im Musterdepot** stehen in
 `config.yaml` und sind dort kommentiert.
 
+### Firmen hinzufügen oder entfernen
+
+Einzelne Aktien haben im Dashboard einen eigenen Bereich **„Firmen“** (Kacheln, Kursverlauf, Prognose) und im
+Musterdepot und im Wochenbericht einen eigenen Block. Eine Firma braucht in `config.yaml` unter `firmen:` nur
+zwei Zeilen – Name und Yahoo-Kürzel:
+
+```yaml
+firmen:
+  - name: Nvidia
+    ticker: "NVDA"
+  - name: Rheinmetall
+    ticker: "RHM.DE"
+```
+
+Alles andere ergänzt das Programm aus der Endung des Kürzels: ohne Endung = US-Börse (Dollar),
+`.DE` = Xetra (Euro), `.TO` = Toronto (kanadische Dollar), `.L` = London, `.PA` = Paris, `.SW` = Schweiz,
+`.T` = Tokio, `.HK` = Hongkong. Optional je Firma: `stichworte:` (Begriffe für passende Schlagzeilen),
+`suche:` (Google-News-Suche, Standard „Name Aktie“), `kalender:` und eigene `alarme:`.
+
+Entfernen: die zwei Zeilen der Firma löschen.
+
+**Alarm-Schwellen für Firmen** (Abschnitt `firmen_alarme:`): Einzelne Aktien schwanken stärker als ganze Märkte,
+daher gelten höhere Schwellen – **3 % in einer Stunde, 4 % seit dem letzten Schlusskurs, Eröffnungslücke ab 3 %**.
+Die Regeln c (ungewöhnlich stark) und d (gegen die großen Märkte) gelten wie bei den Märkten. Alles ist in
+`config.yaml` änderbar, auch für eine einzelne Firma.
+
+**Wichtig zur Prognose:**
+- Firmen lernen aus den großen Märkten (z. B. Nvidia aus dem S&P 500), aber **nicht umgekehrt**: Die Prognosen
+  von DAX, S&P 500 & Co. bleiben exakt gleich, egal welche Firmen eingetragen sind (ein automatischer Test prüft das).
+- Eine Prognose gibt es erst, wenn mindestens 300 eigene Vorhersagen im Rückblick geprüft werden konnten. Bei einem
+  frischen Börsengang dauert das etwa 4 Monate. **Anthropic** ist erst seit dem 19.11.2026 an der Börse – dort
+  erscheint die Prognose daher voraussichtlich ab März 2027. Kurs, Alarme und Schlagzeilen laufen sofort.
+
 ---
 
 ## 4. Die Alarmregeln
@@ -181,6 +215,10 @@ Geprüft wird nur, wenn der Markt seit der letzten Prüfung gehandelt hat und di
 | **c** Ungewöhnlich stark | Stundenbewegung > 4 × die übliche Stundenschwankung der letzten 30 Handelstage | hoch |
 | **d** Gegen den Trend | Bewegung weicht um > 3 × die übliche Abweichung von dem ab, was verwandte Märkte erwarten ließen | hoch |
 | **e** Eröffnungslücke | Eröffnung ≥ 1,5 % über/unter dem letzten Schlusskurs | normal |
+
+Für **Firmen** gelten eigene Schwellen: a) ≥ 3 % in einer Stunde, b) ≥ 4 % seit dem letzten Schlusskurs,
+e) Lücke ≥ 3 %. Bei Regel d werden Firmen mit den großen Märkten verglichen (z. B. „Nvidia fällt, obwohl der
+S&P 500 steigt“).
 
 **Bremse:** höchstens 1 Alarm pro Markt in 3 Stunden – außer die Bewegung verstärkt sich um mindestens
 1 Prozentpunkt.
@@ -235,19 +273,28 @@ keine einzige Prognose vor dem Stichtag ändert.
 
 | Markt | Prognosen | Ø Fehler Gesamtprognose | Ø Fehler „bleibt gleich“ | Kurs in 80-%-Spanne | Richtung richtig¹ | Trend: Richtung richtig | Urteil |
 |---|---:|---:|---:|---:|---:|---:|---|
-| DAX | 2.007 | 0,184 % | 0,184 % | 79,5 % | 44 % (16) | 51 % | kein messbarer Unterschied |
-| S&P 500 | 1.241 | 0,164 % | 0,164 % | 80,2 % | 45 % (11) | 52 % | kein messbarer Unterschied |
-| Nikkei 225 | 1.202 | 0,257 % | 0,257 % | 79,1 % | – (0) | 53 % | kein messbarer Unterschied |
-| Euro/US-Dollar | 5.812 | 0,050 % | 0,050 % | 81,1 % | – (0) | 44 % | kein messbarer Unterschied |
-| Brent-Öl | 5.411 | 0,496 % | 0,489 % | 81,9 % | 47 % (372) | 50 % | **schlechter** |
-| Gold | 5.435 | 0,241 % | 0,240 % | 79,5 % | – (0) | 49 % | kein messbarer Unterschied |
-| Bitcoin | 8.759 | 0,314 % | 0,314 % | 79,9 % | – (0) | 47 % | kein messbarer Unterschied |
-| **Alle** | 29.867 | 0,265 % | 0,264 % | 80,4 % | 47 % (399) | 48 % | **minimal schlechter** |
+| DAX | 1.988 | 0,185 % | 0,184 % | 80,0 % | 47 % (17) | 52 % | kein messbarer Unterschied |
+| S&P 500 | 1.228 | 0,165 % | 0,165 % | 79,5 % | 61 % (18) | 53 % | kein messbarer Unterschied |
+| Nikkei 225 | 1.187 | 0,256 % | 0,256 % | 79,5 % | – (0) | 53 % | kein messbarer Unterschied |
+| Euro/US-Dollar | 5.753 | 0,050 % | 0,050 % | 80,7 % | – (0) | 44 % | kein messbarer Unterschied |
+| Brent-Öl | 5.355 | 0,495 % | 0,488 % | 82,0 % | 46 % (380) | 50 % | **schlechter** |
+| Gold | 5.374 | 0,241 % | 0,241 % | 79,8 % | – (0) | 49 % | kein messbarer Unterschied |
+| Bitcoin | 8.759 | 0,314 % | 0,314 % | 79,6 % | – (0) | 47 % | kein messbarer Unterschied |
+| **Alle großen Märkte** | 29.644 | 0,265 % | 0,264 % | 80,3 % | 47 % (415) | 48 % | **minimal schlechter** (0,5 %, knapp unter der Schwelle für „schlechter“) |
+| Nvidia | 1.241 | 0,430 % | 0,430 % | 77,6 % | – (0) | 52 % | kein messbarer Unterschied |
+| Oracle | 1.240 | 0,606 % | 0,605 % | 79,0 % | – (0) | 49 % | kein messbarer Unterschied |
+| Rheinmetall | 2.007 | 0,512 % | 0,512 % | 80,6 % | – (0) | 52 % | kein messbarer Unterschied |
+| Ivanhoe Mines | 1.244 | 0,616 % | 0,616 % | 81,7 % | – (0) | 50 % | kein messbarer Unterschied |
+| Lundin Mining | 1.244 | 0,588 % | 0,588 % | 80,6 % | – (0) | 53 % | kein messbarer Unterschied |
+| Vertiv | 1.240 | 0,683 % | 0,681 % | 78,9 % | – (0) | 49 % | kein messbarer Unterschied |
+| GE Vernova | 1.240 | 0,561 % | 0,558 % | 81,5 % | 50 % (8) | 52 % | kein messbarer Unterschied |
+| Anthropic | – | – | – | – | – | – | noch zu kurze Kursgeschichte (Börsengang 19.11.2026) |
+| **Alle Firmen** | 9.456 | 0,566 % | 0,565 % | 80,0 % | 50 % (8) | 51 % | kein messbarer Unterschied |
 
 ¹ Anteil richtiger Richtungen bei den Prognosen „steigt“/„fällt“, in Klammern deren Anzahl. 50 % = Münzwurf.
 
-Ø Fehler der Einzelmodelle über alle Märkte: Modell A 0,273 %, Modell B 0,268 %, Trend 0,294 %,
-„bleibt gleich“ 0,264 %.
+Ø Fehler der Einzelmodelle, große Märkte: Modell A 0,273 %, Modell B 0,268 %, Trend 0,294 %, „bleibt gleich“ 0,264 %.
+Firmen: Modell A 0,578 %, Modell B 0,583 %, Trend 0,614 %, „bleibt gleich“ 0,565 %.
 
 **Was das heißt – ehrlich:**
 - **Kein Modell schlägt „Kurs bleibt gleich“.** Modell A, Modell B und der Trend liegen im Rückblick alle
@@ -262,6 +309,9 @@ keine einzige Prognose vor dem Stichtag ändert.
   in 59 % der Fälle zu treffen. Ursache war ein Zeitversatz (US-Kerzen enden um :30, europäische um :00), durch
   den das Modell schon einen Teil der Zukunft sah – live wäre das nicht handelbar gewesen. Nach der Korrektur:
   50 %.
+- **Firmen:** dasselbe Bild. Einzelne Aktien schwanken stärker (Ø Stundenbewegung gut doppelt so groß wie bei
+  den Märkten), aber auch dort schlägt kein Modell „Kurs bleibt gleich“. Die Gesamtprognose hat in einem ganzen Jahr
+  nur 8-mal „steigt“ oder „fällt“ gesagt (alle bei GE Vernova) – sonst „seitwärts“. Die 80-%-Spanne stimmt auch hier (80 %).
 - **Vorlaufeffekte:** Kein Markt läuft einem anderen auf Stundenbasis nachweisbar voraus. Signifikant sind
   nur Eröffnungen nach einer Pause (z. B. der Nikkei am Morgen folgt dem, was die Wall Street am Abend tat).
 
@@ -274,20 +324,25 @@ keine einzige Prognose vor dem Stichtag ändert.
 - 1.000 € pro Vorschlag, für genau eine Stunde. Einstieg zum Kurs bei der Prognose, Ausstieg eine Stunde später.
 - Kosten je Kauf + Verkauf (einstellbar): Indizes 0,04 %, Aktien 0,10 %, Devisen 0,02 %, Rohstoffe 0,06 %, Krypto 0,15 %.
 - Verglichen werden: Gesamtprognose (nur kaufen / kaufen + leerverkaufen), jedes Einzelmodell und
-  „einfach halten“ (1.000 € je Markt die ganze Woche).
-- Jeden Sonntag kommt eine Push-Nachricht mit der Wochenbilanz.
+  „einfach halten“ (1.000 € je Markt bzw. je Firma die ganze Woche).
+- Jeden Sonntag kommt eine Push-Nachricht mit der Wochenbilanz – mit je einem Block für große Märkte und Firmen.
+
+Große Märkte und Firmen werden getrennt ausgewiesen – im Dashboard und im Wochenbericht –, aber nach denselben
+Regeln gerechnet. Eine Firma zählt erst mit, wenn es für sie Prognosen gibt.
 
 Rückblick 53 Wochen (Stand der Erstellung, nach Kosten):
 
-| Strategie | Ergebnis | Trades |
-|---|---:|---:|
-| Gesamtprognose: kaufen | +7,51 € | 206 |
-| Gesamtprognose: kaufen + leerverkaufen | −315,69 € | 399 |
-| Modell A: kaufen | −1.430,62 € | 2.612 |
-| Modell B: kaufen | −676,90 € | 1.754 |
-| Trend: kaufen | −5.168,45 € | 6.558 |
-| Einfach halten (7 Märkte, wöchentlich) | −268,64 € | 371 |
+| Strategie | Große Märkte | Trades | Firmen | Trades |
+|---|---:|---:|---:|---:|
+| Gesamtprognose: kaufen | +95,97 € | 217 | −10,64 € | 6 |
+| Gesamtprognose: kaufen + leerverkaufen | −222,23 € | 415 | −20,33 € | 8 |
+| Modell A: kaufen | −1.202,19 € | 2.568 | −738,06 € | 930 |
+| Modell B: kaufen | −737,28 € | 1.733 | −1.169,29 € | 1.073 |
+| Trend: kaufen | −5.123,93 € | 6.485 | −2.215,18 € | 2.260 |
+| Einfach halten (je 1.000 €, wöchentlich) | −281,53 € | 371 | −1.672,11 € | 371 |
 
+Das kleine Plus bei „Gesamtprognose: kaufen“ (große Märkte) ist bei 217 Käufen mit 52 % Trefferquote Zufall,
+kein Beleg für eine funktionierende Strategie.
 Die Einzelmodelle verlieren vor allem durch die Handelskosten – viele Trades mit Trefferquoten um 50 %.
 Steuern, Mindestgebühren und Leihgebühren für Leerverkäufe sind nicht enthalten.
 

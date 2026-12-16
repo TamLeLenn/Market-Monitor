@@ -33,10 +33,16 @@ class Raster:
     vol: pd.DataFrame              # übliche Stundenschwankung bis einschließlich H (ohne Lücken)
     # Wie viele Minuten vor H stammt der bekannte Kurs? (US-Kerzen enden um :30 -> 30, sonst 0)
     stand_minuten: dict = field(default_factory=dict)
+    # Die großen Märkte (ohne Firmen). Nur sie dienen als Eingabe für andere Märkte. None = alle.
+    haupt: list | None = None
 
     @property
     def maerkte(self) -> list[str]:
         return list(self.preis.columns)
+
+    @property
+    def hauptmaerkte(self) -> list[str]:
+        return [m for m in self.preis.columns if self.haupt is None or m in self.haupt]
 
     def ziel(self) -> pd.DataFrame:
         """Tatsächliche log-Rendite H -> H+1 (nur wo eine Prognose sinnvoll war und Daten kamen)."""
@@ -104,7 +110,9 @@ def frischer(raster: Raster, a: str, b: str) -> int:
 
 def raster_aus_db(cfg: Konfiguration, db: Datenbank, bis: pd.Timestamp, seit: pd.Timestamp | None = None) -> Raster:
     kurse = {m.id: db.kurse(m.id, seit=seit) for m in cfg.maerkte}
-    return baue_raster(kurse, {m.id: m.kalender for m in cfg.maerkte}, bis)
+    r = baue_raster(kurse, {m.id: m.kalender for m in cfg.maerkte}, bis)
+    r.haupt = [m.id for m in cfg.hauptmaerkte]
+    return r
 
 
 def korrelationen(raster: Raster, tage: int = 90) -> pd.DataFrame:

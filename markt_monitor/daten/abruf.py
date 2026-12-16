@@ -73,6 +73,17 @@ def _direkt(ticker: str, tage: int | None, start: pd.Timestamp | None) -> pd.Dat
     return _normiere(df)
 
 
+def _direkt_zeitraum(ticker: str, tage: int | None, start: pd.Timestamp | None) -> pd.DataFrame:
+    """Wie _direkt, aber immer mit festem Zeitraum statt "letzte N Tage".
+
+    Nötig bei jüngeren Börsengängen (z. B. GE Vernova): Dort lehnt Yahoo die Abfrage
+    "letzte 730 Tage" ab, weil sie vor dem ersten Handelstag beginnen würde.
+    """
+    if start is None:
+        start = pd.Timestamp.now(tz="UTC") - pd.Timedelta(days=max(int(tage or 730) - 1, 1))
+    return _direkt(ticker, None, start)
+
+
 def lade_kurse(
     ticker: str,
     tage: int | None = 730,
@@ -84,7 +95,7 @@ def lade_kurse(
 ) -> pd.DataFrame:
     """Lädt Stundenkerzen. Gibt einen DataFrame (Index UTC) zurück oder wirft AbrufFehler."""
     wartezeiten = wartezeiten or [5, 15, 45]
-    quellen = quellen or [_mit_yfinance, _direkt]
+    quellen = quellen or [_mit_yfinance, _direkt, _direkt_zeitraum]
     fehler: list[str] = []
     for versuch in range(wiederholungen + 1):
         for quelle in quellen:

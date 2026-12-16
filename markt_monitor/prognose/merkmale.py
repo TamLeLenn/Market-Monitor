@@ -6,6 +6,10 @@ Säule b – andere Märkte: deren letzte Stundenrenditen (auch 1–2 Std. verz�
            6- und 24-Std.-Renditen, gleitende Korrelation mit dem Zielmarkt.
 Säule c – Muster für die Analog-Suche: die letzten L Stunden aller Märkte, normiert.
 
+"Andere Märkte" sind immer nur die großen Märkte (DAX, S&P 500, …), nie die
+Firmen: Eine Firma lernt also z. B. aus dem S&P 500, aber die Prognose des
+S&P 500 ändert sich nicht, wenn Firmen hinzukommen oder wegfallen.
+
 Alle Renditen werden durch die übliche Stundenschwankung des jeweiligen Marktes
 geteilt ("normiert"), damit ruhige und unruhige Phasen vergleichbar sind.
 """
@@ -30,8 +34,14 @@ class Grundlagen:
     vol_ziel: pd.DataFrame  # erwartete Schwankung der NÄCHSTEN Stunde (berücksichtigt die Uhrzeit)
     logp: pd.DataFrame
     z: pd.DataFrame         # normierte Stundenrendite
-    korr: dict              # (m, k) -> gleitende 30-Tage-Korrelation
-    start: pd.Timestamp     # ab hier haben alle Märkte Daten + Schwankung
+    korr: dict              # (m, k) -> gleitende 30-Tage-Korrelation (k = großer Markt)
+    start: pd.Timestamp     # ab hier haben alle großen Märkte Daten + Schwankung
+    haupt: list             # große Märkte (Eingaben für alle)
+
+    def start_fuer(self, m: str) -> pd.Timestamp:
+        """Ab hier hat Markt m (und alle großen Märkte) Daten + Schwankung – z. B. bei einem jungen Börsengang später."""
+        eigen = self.vol[m].first_valid_index()
+        return self.start if eigen is None else max(self.start, eigen)
 
 
 def grundlagen(raster: Raster) -> Grundlagen:
@@ -42,17 +52,20 @@ def grundlagen(raster: Raster) -> Grundlagen:
     z = (r0 / vol).clip(-KAPPE, KAPPE).fillna(0.0)
     korr = {}
     maerkte = list(raster.preis.columns)
+    haupt = raster.hauptmaerkte
     r = raster.rendite.where(~raster.erste_stunde)
     for i, a in enumerate(maerkte):
         for b in maerkte[i + 1:]:
+            if a not in haupt and b not in haupt:
+                continue                       # Firma mit Firma wird nie gebraucht
             beide = r[a].notna() & r[b].notna()
             c = r[a].where(beide).rolling("30D", min_periods=20).corr(r[b].where(beide))
             c = c.clip(-1, 1).ffill()
             korr[(a, b)] = korr[(b, a)] = c
-    erste_gueltige = [vol[m].first_valid_index() for m in maerkte]
+    erste_gueltige = [vol[m].first_valid_index() for m in haupt]
     start = max(t for t in erste_gueltige if t is not None)
     vol_ziel = vol * tageszeit_faktor(raster, vol)
-    return Grundlagen(raster, r0, vol, vol_ziel, logp, z, korr, start)
+    return Grundlagen(raster, r0, vol, vol_ziel, logp, z, korr, start, haupt)
 
 
 def tageszeit_faktor(raster: Raster, vol: pd.DataFrame, tage: int = 60, vorwissen: float = 10.0) -> pd.DataFrame:
@@ -108,8 +121,8 @@ def merkmale(g: Grundlagen, m: str) -> pd.DataFrame:
     erste = g.raster.erste_stunde[m]
     gruppe = erste.cumsum()
     f["zeit_seit_beginn"] = gruppe.groupby(gruppe).cumcount().clip(0, 48).astype(float)
-    # --- Säule b: andere Märkte ---
-    for k in g.z.columns:
+    # --- Säule b: andere (große) Märkte ---
+    for k in g.haupt:
         if k == m:
             continue
         v = frischer(g.raster, k, m)   # nur Kurse verwenden, die VOR dem letzten Kurs von m feststanden
@@ -130,10 +143,11 @@ def ziel_normiert(g: Grundlagen, m: str) -> pd.Series:
 def muster(g: Grundlagen, m: str, laenge: int, gewicht_eigen: float = 1.5) -> np.ndarray:
     """Muster für die Analog-Suche: die letzten `laenge` normierten Stundenrenditen aller Märkte.
 
-    Der Zielmarkt selbst zählt etwas stärker (gewicht_eigen).
+    Der Zielmarkt selbst zählt etwas stärker (gewicht_eigen). Firmen sehen nur sich selbst
+    und die großen Märkte.
     """
     teile = []
-    for k in g.z.columns:
+    for k in [k for k in g.z.columns if k in g.haupt or k == m]:
         w = gewicht_eigen if k == m else 1.0
         v = frischer(g.raster, k, m)
         for l in range(laenge):

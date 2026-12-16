@@ -7,6 +7,8 @@ So, als hätte das Programm das letzte Jahr über schon live gearbeitet:
 - Modell A sucht für jede Stunde nur in Situationen, deren Ausgang schon feststand.
 - Die Ensemble-Gewichte, die Spanne und die Sicherheit stammen nur aus
   früheren Vorhersagen (aus den Wochen davor).
+- Wie live gilt: Eine Prognose gibt es erst, wenn mindestens 300 frühere
+  Vorhersagen geprüft werden konnten (wichtig bei jungen Börsengängen).
 Nichts aus der Zukunft fließt ein – auch keine Normierung und keine Auswahl.
 """
 from __future__ import annotations
@@ -23,13 +25,13 @@ from ..raster import Raster
 from . import gbm
 from .analog import AnalogTabelle, analog_tabelle, analog_vorhersage
 from .basis import Z80, basis_trend
-from .ensemble import EnsembleParameter, kombiniere, richtung, schaetze, sicherheit
+from .ensemble import MIN_FAELLE, EnsembleParameter, kombiniere, richtung, schaetze, sicherheit
 from .merkmale import Grundlagen, grundlagen, merkmale, ziel_normiert
 
 log = logging.getLogger(__name__)
 
 AUFWAERMEN = pd.Timedelta(days=30)
-VORLAUF_WOCHEN = 12      # zusätzliche Wochen vor dem Testjahr, damit das Ensemble Erfahrung hat
+VORLAUF_WOCHEN = 16      # zusätzliche Wochen vor dem Testjahr, damit das Ensemble Erfahrung hat
 FENSTER_WOCHEN = 52      # Ensemble lernt aus den Vorhersagen der letzten 52 Wochen
 
 
@@ -51,7 +53,7 @@ def vorbereiten(g: Grundlagen, m: str, laenge: int) -> MarktDaten:
     ist = g.raster.ziel()[m]
     vol = g.vol_ziel[m]
     trend = basis_trend(g, m)
-    gueltig = (y.notna() & vol.notna() & (g.raster.zeiten >= g.start + AUFWAERMEN)).to_numpy()
+    gueltig = (y.notna() & vol.notna() & (g.raster.zeiten >= g.start_fuer(m) + AUFWAERMEN)).to_numpy()
     return MarktDaten(m, X, y, ist, vol, trend, gueltig, analog_tabelle(g, m, laenge))
 
 
@@ -92,6 +94,8 @@ def walk_forward(cfg: Konfiguration, raster: Raster, tage: int | None = None,
             oos.iloc[idx, oos.columns.get_loc("woche")] = i
             test_idx_alle.append(idx)
         if not test_idx_alle:
+            parameter[m] = EnsembleParameter(seitwaerts=schwelle)   # zu wenig Daten: noch keine Prognose
+            infos[m] = {"sekunden": round(time.time() - t0, 1), "vorhersagen": 0}
             continue
         idx = np.concatenate(test_idx_alle)
         erw, hoch, runter, _ = analog_vorhersage(d.tabelle, idx, k=k)
@@ -107,11 +111,17 @@ def walk_forward(cfg: Konfiguration, raster: Raster, tage: int | None = None,
                 continue
             frueher = oos[(oos.index < a) & (oos.index >= a - pd.Timedelta(weeks=FENSTER_WOCHEN))]
             p = schaetze(frueher, spanne, schwelle)
+            if p.n < MIN_FAELLE:
+                continue                   # wie live: zu wenig geprüfte Vorhersagen -> keine Prognose
             w = oos[oos["woche"] == i]
             s = kombiniere(p, w["analog"], w["gbm"], w["trend"])
             ergebnis.append(pd.DataFrame({
                 "s": s, "q_u": p.q_unten, "q_o": p.q_oben, "sicherheit": sicherheit(p, s),
             }, index=w.index))
+        # Parameter für den Live-Betrieb: aus den Vorhersagen der letzten 52 Wochen
+        letzte = oos[oos.index >= ende - pd.Timedelta(weeks=FENSTER_WOCHEN)]
+        parameter[m] = schaetze(letzte, spanne, schwelle)
+        infos[m] = {"sekunden": round(time.time() - t0, 1), "vorhersagen": 0}
         if not ergebnis:
             continue
         e = pd.concat(ergebnis)
@@ -133,10 +143,7 @@ def walk_forward(cfg: Konfiguration, raster: Raster, tage: int | None = None,
             "sicherheit": e["sicherheit"].to_numpy(),
             "ist": d.ist.loc[e.index].to_numpy(),
         }))
-        # Parameter für den Live-Betrieb: aus den Vorhersagen der letzten 52 Wochen
-        letzte = oos[oos.index >= ende - pd.Timedelta(weeks=FENSTER_WOCHEN)]
-        parameter[m] = schaetze(letzte, spanne, schwelle)
-        infos[m] = {"sekunden": round(time.time() - t0, 1), "vorhersagen": int(len(e))}
+        infos[m]["vorhersagen"] = int(len(e))
         log.info("Backtest %s: %d Vorhersagen in %.1f s", m, len(e), time.time() - t0)
     bt = pd.concat(zeilen, ignore_index=True) if zeilen else pd.DataFrame()
     return bt, parameter, infos

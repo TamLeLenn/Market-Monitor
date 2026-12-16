@@ -64,7 +64,7 @@ h2 { font-size: 18px; margin: 0 0 4px; }
 @media (min-width: 720px) { .raster { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 a.kachel { color: inherit; text-decoration: none; display: block; }
 a.kachel:focus-visible { outline: 2px solid var(--serie-1); outline-offset: 2px; }
-.kachel .kname { font-weight: 650; font-size: 14.5px; display: flex; justify-content: space-between; gap: 6px; align-items: baseline; }
+.kachel .kname { font-weight: 650; font-size: 14.5px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 6px; align-items: baseline; }
 .kachel .kpreis { font-size: 19px; font-weight: 650; margin: 6px 0 2px; }
 .zeile { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--text-2); }
 .zeile b { font-weight: 600; }
@@ -137,7 +137,7 @@ footer { margin-top: 34px; color: var(--text-2); font-size: 12.5px; border-top: 
 <body>
 <nav class="leiste" aria-label="Bereiche">
   <div class="inhalt">
-    <a href="#uebersicht">Übersicht</a><a href="#maerkte">Märkte</a><a href="#alarme">Alarme</a><a href="#guete">Wie gut ist die Prognose?</a><a href="#musterdepot">Musterdepot</a><a href="#zusammenhaenge">Zusammenhänge</a><a href="#technik">Technik</a>
+    <a href="#uebersicht">Übersicht</a><a href="#maerkte">Märkte</a><a href="#firmen">Firmen</a><a href="#alarme">Alarme</a><a href="#guete">Wie gut ist die Prognose?</a><a href="#musterdepot">Musterdepot</a><a href="#zusammenhaenge">Zusammenhänge</a><a href="#technik">Technik</a>
   </div>
 </nav>
 <div class="inhalt">
@@ -158,6 +158,13 @@ footer { margin-top: 34px; color: var(--text-2); font-size: 12.5px; border-top: 
     <h2 id="h-maerkte">Märkte</h2>
     <p class="unter">Kursverlauf mit Prognose für die nächste Stunde (orange: erwarteter Kurs und Spanne, in der der Kurs mit 80 % Wahrscheinlichkeit landen soll).</p>
     <div id="marktliste"></div>
+  </section>
+
+  <section id="firmen" aria-labelledby="h-firmen">
+    <h2 id="h-firmen">Firmen</h2>
+    <p class="unter" id="firmen-unter"></p>
+    <div class="raster" id="firmen-kacheln"></div>
+    <div id="firmenliste"></div>
   </section>
 
   <section id="alarme" aria-labelledby="h-alarme">
@@ -224,10 +231,12 @@ function ampel(klasse, text) {
   (D.warnungen || []).forEach(t => w.append(el("div", "hinweis-band", "⚠️ " + t)));
 })();
 
-/* ---------- Übersicht ---------- */
-(function () {
-  const ziel = document.getElementById("kacheln");
-  D.maerkte.forEach(m => {
+/* ---------- Übersicht (Kacheln) ---------- */
+const HAUPT = D.maerkte.filter(m => !m.firma);
+const FIRMEN = D.maerkte.filter(m => m.firma);
+function kacheln(liste, zielId) {
+  const ziel = document.getElementById(zielId);
+  liste.forEach(m => {
     const a = el("a", "kachel karte");
     a.href = "#markt-" + m.id;
     const kopf = el("div", "kname");
@@ -249,7 +258,8 @@ function ampel(klasse, text) {
     a.append(z1, z2, z3);
     ziel.append(a);
   });
-})();
+}
+kacheln(HAUPT, "kacheln");
 
 /* ---------- Märkte mit Charts ---------- */
 const BEREICHE = [["24 Std.", 24], ["7 Tage", 24 * 7], ["30 Tage", 24 * 30]];
@@ -327,8 +337,9 @@ function prognoseBox(m) {
   const p = m.prognose;
   if (!p) {
     box.append(el("div", "ptitel", "Prognose für die nächste Stunde"));
-    box.append(el("p", "leer", m.offen ? (m.prognose_grund || "Noch keine Prognose – das Modell wird beim ersten Training erstellt.")
-                                        : "Markt " + m.status + (m.naechste_oeffnung ? " – öffnet wieder " + m.naechste_oeffnung : "") + ". Keine Prognose."));
+    box.append(el("p", "leer", m.prognose_grund ? m.prognose_grund
+      : m.offen ? "Noch keine Prognose – das Modell wird beim ersten Training erstellt."
+      : (m.firma ? "Börse " : "Markt ") + m.status + (m.naechste_oeffnung ? " – öffnet wieder " + m.naechste_oeffnung : "") + ". Keine Prognose."));
     return box;
   }
   const t = el("div", "ptitel");
@@ -351,9 +362,9 @@ function prognoseBox(m) {
   return box;
 }
 
-(function () {
-  const ziel = document.getElementById("marktliste");
-  D.maerkte.forEach(m => {
+function karten(liste, zielId) {
+  const ziel = document.getElementById(zielId);
+  liste.forEach(m => {
     const k = el("div", "karte markt");
     k.id = "markt-" + m.id;
     const kopf = el("div", "markt-kopf");
@@ -364,6 +375,7 @@ function prognoseBox(m) {
     const a1 = el("span"); a1.append(document.createTextNode("1 Std.: "), el("b", klasseRichtung(m.richtung_1h), pfeil(m.richtung_1h) + m.aenderung_1h));
     const a2 = el("span"); a2.append(document.createTextNode(m.tag_text + ": "), el("b", klasseRichtung(m.richtung_tag), pfeil(m.richtung_tag) + m.aenderung_tag));
     z.append(a1, a2, el("span", null, "Kurs von " + m.kurszeit));
+    if (m.firma) z.append(el("span", null, "Kürzel " + m.ticker));
     const st = el("span", "chip", m.offen ? "offen" : (m.status + (m.naechste_oeffnung ? " · öffnet " + m.naechste_oeffnung : "")));
     z.append(st);
     k.append(z);
@@ -394,7 +406,24 @@ function prognoseBox(m) {
       io.observe(c);
     } else zeichnen();
   });
-  window.addEventListener("resize", () => charts.forEach(c => c.resize()));
+}
+karten(HAUPT, "marktliste");
+window.addEventListener("resize", () => charts.forEach(c => c.resize()));
+
+/* ---------- Firmen ---------- */
+(function () {
+  const unter = document.getElementById("firmen-unter");
+  const f = D.firmen_info || {};
+  if (!FIRMEN.length) {
+    unter.textContent = "Noch keine Firmen eingetragen. Hinzufügen: in der Datei config.yaml im Abschnitt „firmen“ Name und Börsenkürzel eintragen – ab dem nächsten Lauf erscheinen sie hier.";
+    return;
+  }
+  unter.textContent = "Einzelne Aktien – mit Ampel, Alarmen und Prognose wie bei den Märkten. " + (f.schwellen ? "Alarm ab " + f.schwellen + ". " : "") +
+    "Firmen hinzufügen oder entfernen: in config.yaml im Abschnitt „firmen“.";
+  kacheln(FIRMEN, "firmen-kacheln");
+  const liste = document.getElementById("firmenliste");
+  liste.style.marginTop = "4px";
+  karten(FIRMEN, "firmenliste");
 })();
 
 /* ---------- Alarme ---------- */

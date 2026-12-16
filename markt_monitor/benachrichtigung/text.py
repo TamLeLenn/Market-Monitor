@@ -38,7 +38,7 @@ def titel(lage: Lage, treffer: list[Treffer]) -> str:
 def verwandte_zeile(lage: Lage, lagen: dict[str, Lage], korr: pd.DataFrame | None, anzahl: int = 4) -> str:
     """Wie bewegen sich die Märkte, die normalerweise mit diesem zusammenhängen?"""
     mid = lage.markt.id
-    andere = [k for k in lagen if k != mid]
+    andere = [k for k, l in lagen.items() if k != mid and not l.markt.ist_firma]   # Vergleich: die großen Märkte
     if korr is not None and mid in korr.columns:
         andere.sort(key=lambda k: -abs(korr.loc[mid, k]) if k in korr.columns and pd.notna(korr.loc[mid, k]) else 0)
     teile = []

@@ -34,7 +34,7 @@ def _test(x: pd.Series, y: pd.Series):
 
 def vorlauf_tests(g: Grundlagen) -> pd.DataFrame:
     raster = g.raster
-    maerkte = raster.maerkte
+    maerkte = raster.hauptmaerkte      # nur die großen Märkte untereinander
     ergebnisse = []
     sauber = {k: g.z[k].where(raster.neu[k] & ~raster.erste_stunde[k]) for k in maerkte}
     for b in maerkte:

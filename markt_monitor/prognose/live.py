@@ -20,12 +20,12 @@ from ..config import Konfiguration
 from ..daten.speicher import Datenbank, aus_ts, ts
 from ..lage import Lage
 from ..raster import Raster
-from ..zeit import STUNDE, berlin, preis, prozent, zahl, zeit_text
+from ..zeit import STUNDE, berlin, datum_text, preis, prozent, zahl, zeit_text
 from . import gbm
 from .analog import analog_tabelle, analog_vorhersage
 from .auswertung import werte_live_aus
 from .basis import Z80, basis_trend
-from .ensemble import EnsembleParameter, kombiniere, richtung, sicherheit
+from .ensemble import MIN_FAELLE, EnsembleParameter, kombiniere, richtung, sicherheit
 from .guete import guete_dashboard
 from .merkmale import Grundlagen, grundlagen, merkmale
 from .musterdepot import aktualisiere_musterdepot, depot_dashboard
@@ -224,6 +224,23 @@ def grund_ohne_prognose(cfg: Konfiguration, g: Grundlagen, m: str, lage: Lage | 
             f"Die erste Prognose kommt beim Lauf um etwa {berlin(naechste).strftime('%H')}:10 Uhr.")
 
 
+MONATE = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September",
+          "Oktober", "November", "Dezember"]
+JUNG_TAGE = 120     # grob: 8 Tage bis zur ersten Schwankung + 30 Tage Anlauf + ~300 geprüfte Stunden + 1 Woche
+
+
+def grund_zu_wenig_daten(cfg: Konfiguration, g: Grundlagen, m: str) -> str:
+    """Erklärung für Märkte/Firmen mit zu kurzer Kursgeschichte (z. B. frischer Börsengang)."""
+    name = cfg.markt(m).name
+    erste = g.raster.preis[m].first_valid_index()
+    if erste is None:
+        return f"Noch keine Prognose: Für {name} liegen noch keine Kurse vor."
+    ab = berlin(erste + pd.Timedelta(days=JUNG_TAGE))
+    return (f"Noch keine Prognose: Für {name} gibt es erst Kurse seit {datum_text(erste)}. Eine Prognose zeigt das Programm erst, "
+            f"wenn es mindestens {MIN_FAELLE} eigene Vorhersagen im Rückblick ehrlich prüfen konnte – das sind rund 4 Monate "
+            f"Kursgeschichte, hier also voraussichtlich ab {MONATE[ab.month - 1]} {ab.year}. Kurs, Alarme und Schlagzeilen laufen schon jetzt ganz normal.")
+
+
 # ---------------------------------------------------------------- stündlicher Schritt
 
 def prognose_schritt(cfg: Konfiguration, db: Datenbank, jetzt: pd.Timestamp, lagen: dict[str, Lage],
@@ -258,9 +275,14 @@ def prognose_schritt(cfg: Konfiguration, db: Datenbank, jetzt: pd.Timestamp, lag
             frisch = bool(raster.neu[m].iloc[-3:].any())     # in den letzten 3 Std. kamen neue Kurse
             darf = bool(raster.prognose_moeglich[m].iloc[-1]) and np.isfinite(g.vol_ziel[m].iloc[-1]) and frisch \
                 and (lage is None or (lage.offen and not lage.verdaechtig))
-            if not darf or m not in parameter:
-                gruende[m] = grund_ohne_prognose(cfg, g, m, lage) if m in parameter else \
-                    "Für diesen Markt gibt es noch kein trainiertes Modell (zu wenige Daten)."
+            if m not in parameter:
+                gruende[m] = "Für diesen Markt gibt es noch kein trainiertes Modell (zu wenige Daten)."
+                continue
+            if parameter[m].n < MIN_FAELLE:
+                gruende[m] = grund_zu_wenig_daten(cfg, g, m)
+                continue
+            if not darf:
+                gruende[m] = grund_ohne_prognose(cfg, g, m, lage)
                 continue
             zeile, anzeige = prognose_markt(cfg, g, m, lage, modelle.get(m), parameter[m], jetzt)
             speichere_prognose(db, zeile)

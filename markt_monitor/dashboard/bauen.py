@@ -64,6 +64,16 @@ def ampel(cfg: Konfiguration, lage: Lage, alarm_kuerzlich: bool) -> tuple[str, s
     return "gruen", "ruhig"
 
 
+WAEHRUNG = {"USD": "$", "EUR": "€", "GBP": "£", "JPY": "¥", "GBp": "Pence", "CAD": "CA$"}
+
+
+def _preis_text(m, wert) -> str:
+    text = preis(wert, m.nachkommastellen)
+    if m.waehrung and text != "–":
+        text += " " + WAEHRUNG.get(m.waehrung, m.waehrung)
+    return text
+
+
 def _richtung(x: float | None) -> int:
     if x is None or not math.isfinite(x) or abs(x) < 5e-5:
         return 0
@@ -86,11 +96,13 @@ def markt_daten(cfg: Konfiguration, db: Datenbank, lage: Lage, jetzt: pd.Timesta
         "id": m.id,
         "name": m.name,
         "typ": m.typ,
+        "firma": m.ist_firma,
+        "ticker": m.ticker,
         "status": lage.status,
         "offen": lage.offen,
         "ampel": klasse,
         "ampel_text": ampeltext,
-        "preis": preis(lage.preis, m.nachkommastellen),
+        "preis": _preis_text(m, lage.preis),
         "kurszeit": zeit_text(lage.kurszeit) if lage.kurszeit is not None else "–",
         "aenderung_1h": prozent(lage.aenderung_1h, 2) if lage.aenderung_1h is not None else "–",
         "richtung_1h": _richtung(lage.aenderung_1h),
@@ -111,6 +123,8 @@ def markt_daten(cfg: Konfiguration, db: Datenbank, lage: Lage, jetzt: pd.Timesta
 def korrelation_daten(cfg: Konfiguration, korr: pd.DataFrame | None) -> dict | None:
     if korr is None or korr.empty:
         return None
+    ids = [m.id for m in cfg.hauptmaerkte if m.id in korr.columns]   # nur die großen Märkte
+    korr = korr.loc[ids, ids]
     namen = [cfg.markt(i).name for i in korr.columns]
     werte = []
     for yi, a in enumerate(korr.index):
@@ -118,6 +132,17 @@ def korrelation_daten(cfg: Konfiguration, korr: pd.DataFrame | None) -> dict | N
             v = korr.loc[a, b]
             werte.append([xi, yi, None if pd.isna(v) else round(float(v), 2)])
     return {"namen": namen, "werte": werte, "tage": 90}
+
+
+def firmen_info(cfg: Konfiguration) -> dict:
+    """Kurztext der Alarm-Schwellen für Firmen (für die Unterzeile im Bereich "Firmen")."""
+    if not cfg.firmen:
+        return {}
+    def schwellen(m):
+        w = lambda k: zahl(float(cfg.alarm_wert(m, k)), 1).replace(",0", "")  # noqa: E731
+        return f"{w('stunde_prozent')} % in 1 Std., {w('tag_prozent')} % seit Vortag oder einer Eröffnungslücke von {w('luecke_prozent')} %"
+    texte = {schwellen(m) for m in cfg.firmen}
+    return {"schwellen": texte.pop() if len(texte) == 1 else ""}
 
 
 def baue_dashboard(
@@ -176,6 +201,7 @@ def baue_dashboard(
         "musterdepot": None,
         "vorlauf": None,
         "repo_url": _repo_url(),
+        "firmen_info": firmen_info(cfg),
     }
     if zusatz:
         for k, v in zusatz.items():
