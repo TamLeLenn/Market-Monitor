@@ -16,6 +16,19 @@ jobs:
       TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
     steps:
+      - name: Einstellungen prüfen (zeigt nur vorhanden/fehlt, nie den Inhalt)
+        env:
+          SECRET_DA: ${{ secrets.NTFY_TOPIC != '' }}
+          VARIABLE_DA: ${{ vars.NTFY_TOPIC != '' }}
+        run: |
+          if [ "$SECRET_DA" = "true" ]; then
+            echo "✓ Secret NTFY_TOPIC ist vorhanden."
+          else
+            echo "::warning::Secret NTFY_TOPIC FEHLT. Anlegen unter Settings → Secrets and variables → Actions → Reiter 'Secrets' → 'New repository secret'."
+          fi
+          if [ "$VARIABLE_DA" = "true" ]; then
+            echo "::warning::NTFY_TOPIC wurde als VARIABLE angelegt (Reiter 'Variables'). Bitte stattdessen als SECRET anlegen und die Variable löschen – Variablen sind öffentlich sichtbar."
+          fi
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
