@@ -49,9 +49,11 @@ def main(argv: list[str] | None = None) -> int:
             from .raster import korrelationen, raster_aus_db
             from .zeit import jetzt
 
+            from .prognose.live import anzeige_zusatz
+
             j = jetzt()
             r = raster_aus_db(cfg, db, j)
-            baue_dashboard(cfg, db, j, alle_lagen(cfg, db, j), korrelationen(r))
+            baue_dashboard(cfg, db, j, alle_lagen(cfg, db, j), korrelationen(r), anzeige_zusatz(cfg, db, j))
             return 0
         if args.befehl == "test-push":
             from .benachrichtigung.probe import probe_nachricht

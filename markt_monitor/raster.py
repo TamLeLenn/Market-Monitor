@@ -9,7 +9,7 @@ So kann keine Rechnung versehentlich einen späteren Kurs sehen.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 import pandas as pd
@@ -31,6 +31,8 @@ class Raster:
     prognose_moeglich: pd.DataFrame  # zu H darf eine Prognose für H -> H+1 erstellt werden
     rendite: pd.DataFrame          # log-Rendite H-1 -> H (NaN, wenn keine neue Kerze)
     vol: pd.DataFrame              # übliche Stundenschwankung bis einschließlich H (ohne Lücken)
+    # Wie viele Minuten vor H stammt der bekannte Kurs? (US-Kerzen enden um :30 -> 30, sonst 0)
+    stand_minuten: dict = field(default_factory=dict)
 
     @property
     def maerkte(self) -> list[str]:
@@ -57,7 +59,7 @@ def baue_raster(
     zeiten = pd.date_range(start, ende, freq="h", tz="UTC")
     z_ns = _ns(zeiten)
 
-    preis, neu, erste, moeglich = {}, {}, {}, {}
+    preis, neu, erste, moeglich, stand = {}, {}, {}, {}, {}
     for m in kurse:
         df = nicht_leer.get(m)
         kal = kalender(kalender_codes[m], bis)
@@ -66,8 +68,10 @@ def baue_raster(
             preis[m] = pd.Series(np.nan, index=zeiten)
             neu[m] = np.zeros(len(zeiten), dtype=bool)
             erste[m] = np.zeros(len(zeiten), dtype=bool)
+            stand[m] = 0
             continue
         df = df[~df.index.duplicated(keep="last")].sort_index()
+        stand[m] = int((60 - pd.Series(df.index.minute).mode().iloc[0]) % 60)
         bekannt_ab = df.index + STUNDE
         s = pd.Series(df["close"].to_numpy(dtype=float), index=bekannt_ab)
         preis[m] = s.reindex(zeiten, method="ffill")
@@ -85,7 +89,17 @@ def baue_raster(
     moeglich_df = pd.DataFrame(moeglich, index=zeiten)
     rendite = np.log(preis_df).diff().where(neu_df)
     vol = rendite.where(~erste_df).rolling(f"{vol_tage}D", min_periods=50).std()
-    return Raster(zeiten, preis_df, neu_df, erste_df, moeglich_df, rendite, vol)
+    return Raster(zeiten, preis_df, neu_df, erste_df, moeglich_df, rendite, vol, stand)
+
+
+def frischer(raster: Raster, a: str, b: str) -> int:
+    """1, wenn der bekannte Kurs von a zur Zeit H JÜNGER ist als der von b.
+
+    Dann würde a's letzte Stunde schon einen Teil der kommenden Stunde von b
+    enthalten (scheinbarer, nicht handelbarer Vorlauf). Solche Werte werden für b
+    um eine Stunde zurückgesetzt.
+    """
+    return int(raster.stand_minuten.get(a, 0) < raster.stand_minuten.get(b, 0))
 
 
 def raster_aus_db(cfg: Konfiguration, db: Datenbank, bis: pd.Timestamp, seit: pd.Timestamp | None = None) -> Raster:

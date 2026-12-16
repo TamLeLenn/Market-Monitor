@@ -118,6 +118,8 @@ a.kachel:focus-visible { outline: 2px solid var(--serie-1); outline-offset: 2px;
 table { border-collapse: collapse; width: 100%; font-size: 13.5px; font-variant-numeric: tabular-nums; }
 th, td { padding: 7px 8px; text-align: right; border-bottom: 1px solid var(--gitter); white-space: nowrap; }
 th:first-child, td:first-child { text-align: left; }
+td:first-child { white-space: normal; min-width: 8.5em; }
+th { white-space: normal; vertical-align: bottom; }
 th { color: var(--text-2); font-weight: 600; font-size: 12.5px; }
 .urteil { display: inline-flex; gap: 4px; align-items: center; font-weight: 600; font-size: 12.5px; padding: 2px 8px; border-radius: 99px; }
 .urteil.besser { background: rgba(10,172,35,.14); color: #7fd88a; }
@@ -264,6 +266,10 @@ function chartOption(m, stunden) {
     lineStyle: { width: 2, color: FARBE.kurs }, itemStyle: { color: FARBE.kurs }, z: 3
   }];
   const legende = ["Kurs"];
+  // aktueller Kurs als Punkt – sichtbar auch, wenn der Markt gerade erst geöffnet hat (nur ein Wert seit der Pause)
+  const letzter = daten.filter(p => p[1] !== null).slice(-1);
+  if (letzter.length) serien.push({ name: "Kurs", type: "scatter", data: letzter, symbolSize: 9, z: 5, silent: true,
+    tooltip: { show: false }, itemStyle: { color: FARBE.kurs, borderColor: FARBE.flaeche, borderWidth: 2 } });
   const b = m.prognose && m.prognose.band;
   if (b) {
     serien.push({ name: "_unten", type: "line", stack: "band", data: [[b.t0, b.p0], [b.t1, b.unten]],
@@ -426,9 +432,9 @@ function prognoseBox(m) {
   tab.append(tb); h.append(tab); ziel.append(h);
   if (g.verlauf && g.verlauf.x.length && typeof echarts !== "undefined") {
     ziel.append(el("p", "klein", g.verlauf.titel));
-    const c = el("div", "chart"); c.setAttribute("role", "img"); c.setAttribute("aria-label", g.verlauf.titel); ziel.append(c);
+    const c = el("div", "chart"); c.style.height = (260 + 20 * g.verlauf.serien.length) + "px"; c.setAttribute("role", "img"); c.setAttribute("aria-label", g.verlauf.titel); ziel.append(c);
     const ch = echarts.init(c); charts.push(ch);
-    ch.setOption(linienOption(g.verlauf, "%", 0));
+    ch.setOption(linienOption(g.verlauf, "%", g.verlauf.stellen ?? 1));
   }
 })();
 
@@ -441,10 +447,13 @@ function linienOption(v, einheit, stellen) {
     serien.push({ name: v.referenz_name, type: "line", data: [[v.x[0], v.referenz], [v.x[v.x.length - 1], v.referenz]],
       showSymbol: false, silent: true, lineStyle: { width: 1, color: "#9c9c9c", type: "dotted" }, itemStyle: { color: "#9c9c9c" } });
   }
+  const proZeile = window.innerWidth < 560 ? 1 : 3;
+  const zeilen = Math.ceil(serien.length / proZeile);
   return {
     backgroundColor: "transparent", useUTC: true, animation: false,
-    legend: { top: 0, left: 0, itemWidth: 14, itemHeight: 8, textStyle: { color: FARBE.text2, fontSize: 12 } },
-    grid: { left: 6, right: 14, top: 34, bottom: 6, containLabel: true },
+    legend: { bottom: 0, left: 0, orient: proZeile === 1 ? "vertical" : "horizontal", itemWidth: 14, itemHeight: 8, itemGap: 6,
+      textStyle: { color: FARBE.text2, fontSize: 12 } },
+    grid: { left: 6, right: 14, top: 12, bottom: 12 + zeilen * 20, containLabel: true },
     tooltip: { trigger: "axis", confine: true, backgroundColor: "#262626", borderColor: "rgba(255,255,255,0.10)",
       textStyle: { color: FARBE.text, fontSize: 13 }, axisPointer: { type: "line", lineStyle: { color: FARBE.text2 } },
       valueFormatter: x => zahlDe(x, stellen) + " " + einheit },
@@ -463,18 +472,20 @@ function linienOption(v, einheit, stellen) {
   const d = D.musterdepot;
   if (!d) { ziel.append(el("p", "leer", "Noch keine Auswertung – sie erscheint nach dem ersten Training bzw. der ersten Woche.")); return; }
   (d.texte || []).forEach(t => ziel.append(el("p", null, t)));
-  if (d.tabelle) {
+  (d.tabellen || []).forEach(t => {
+    ziel.append(el("h3", null, t.titel));
     const h = el("div", "tabelle-huelle"); const tab = el("table");
-    const kopf = el("tr"); d.tabelle.spalten.forEach(s => kopf.append(el("th", null, s)));
+    const kopf = el("tr"); t.spalten.forEach(s => kopf.append(el("th", null, s)));
     const thead = el("thead"); thead.append(kopf); tab.append(thead);
     const tb = el("tbody");
-    d.tabelle.zeilen.forEach(z => { const tr = el("tr"); z.forEach(v => tr.append(el("td", null, v))); tb.append(tr); });
+    t.zeilen.forEach(z => { const tr = el("tr"); z.forEach((v, i) => {
+      const td = el("td", v.endsWith("€") ? (v.startsWith("+") ? "plus" : (v.startsWith("−") ? "minus" : null)) : null, v); tr.append(td); }); tb.append(tr); });
     tab.append(tb); h.append(tab); ziel.append(h);
-  }
+  });
   if (d.verlauf && d.verlauf.x.length && typeof echarts !== "undefined") {
     ziel.append(el("p", "klein", d.verlauf.titel));
-    const c = el("div", "chart"); c.setAttribute("role", "img"); c.setAttribute("aria-label", d.verlauf.titel); ziel.append(c);
-    const ch = echarts.init(c); charts.push(ch); ch.setOption(linienOption(d.verlauf, "€", 0));
+    const c = el("div", "chart"); c.style.height = (260 + 20 * d.verlauf.serien.length) + "px"; c.setAttribute("role", "img"); c.setAttribute("aria-label", d.verlauf.titel); ziel.append(c);
+    const ch = echarts.init(c); charts.push(ch); ch.setOption(linienOption(d.verlauf, "€", d.verlauf.stellen ?? 0));
   }
   (d.hinweise || []).forEach(t => ziel.append(el("p", "klein", t)));
 })();

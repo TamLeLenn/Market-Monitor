@@ -182,6 +182,9 @@ def baue_dashboard(
             if k == "prognosen":
                 for md in daten["maerkte"]:
                     md["prognose"] = v.get(md["id"])
+            elif k == "prognose_gruende":
+                for md in daten["maerkte"]:
+                    md["prognose_grund"] = v.get(md["id"]) or ""
             else:
                 daten[k] = v
     json_text = json.dumps(_sauber(daten), ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")

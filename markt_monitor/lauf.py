@@ -78,23 +78,19 @@ def stuendlicher_lauf(cfg: Konfiguration, db: Datenbank, jetzt: pd.Timestamp | N
     except Exception as e:
         p.fehler("Stundenraster", e)
 
-    # 4. Prognosen (Etappe 3)
+    # 4. Prognosen (inkl. Auswertung früherer Prognosen und Musterdepot)
     try:
         from .prognose.live import prognose_schritt
 
         zusatz.update(prognose_schritt(cfg, db, jetzt, lagen, raster, p))
-    except ModuleNotFoundError:
-        pass
     except Exception as e:
         p.fehler("Prognose", e)
 
-    # 5. Alarme + Push (Etappe 2)
+    # 5. Alarme + Push
     try:
         from .alarme.ablauf import alarm_schritt
 
         alarm_schritt(cfg, db, jetzt, lagen, raster, zusatz, p, senden=senden)
-    except ModuleNotFoundError:
-        pass
     except Exception as e:
         p.fehler("Alarme", e)
 
