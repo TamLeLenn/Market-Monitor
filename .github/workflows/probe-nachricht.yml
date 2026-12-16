@@ -23,6 +23,12 @@ jobs:
         run: |
           if [ "$SECRET_DA" = "true" ]; then
             echo "✓ Secret NTFY_TOPIC ist vorhanden."
+            # Merkmale zum Vergleich mit der App – ohne den Namen selbst zu verraten
+            T="$(printf '%s' "$NTFY_TOPIC" | tr -d '[:space:]')"
+            echo "  Länge: ${#T} Zeichen"
+            if printf '%s' "$T" | grep -q '^[A-Z]'; then echo "  Erstes Zeichen: GROSSBUCHSTABE (in der App auch groß?)"; else echo "  Erstes Zeichen: kein Großbuchstabe"; fi
+            if printf '%s' "$T" | grep -q '[A-Z]'; then echo "  Enthält Großbuchstaben: ja"; else echo "  Enthält Großbuchstaben: nein (nur Kleinbuchstaben/Ziffern/Zeichen)"; fi
+            if [ "$T" != "$NTFY_TOPIC" ]; then echo "  Hinweis: Leerzeichen/Zeilenumbruch im Secret (wird automatisch entfernt)."; fi
           else
             echo "::warning::Secret NTFY_TOPIC FEHLT. Anlegen unter Settings → Secrets and variables → Actions → Reiter 'Secrets' → 'New repository secret'."
           fi
