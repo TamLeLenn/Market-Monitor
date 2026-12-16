@@ -179,12 +179,8 @@ nachrichten:
   feeds:
     - name: tagesschau
       url: https://www.tagesschau.de/wirtschaft/index~rss2.xml
-    - name: Yahoo Finance
-      url: https://finance.yahoo.com/news/rssindex
     - name: CNBC
       url: https://www.cnbc.com/id/20910258/device/rss/rss.html
-    - name: CoinDesk
-      url: https://www.coindesk.com/arc/outboundfeeds/rss/
   # Erklärung per Claude API – ACHTUNG: kostet Geld!
   # Grob 2–4 US-Cent pro Alarm mit dem voreingestellten Modell.
   # Braucht ein eigenes API-Konto (console.anthropic.com) und das

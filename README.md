@@ -186,7 +186,7 @@ Geprüft wird nur, wenn der Markt seit der letzten Prüfung gehandelt hat und di
 1 Prozentpunkt.
 
 Die Nachricht enthält: was passiert ist (Regel, Stärke, aktueller Kurs), wie sich verwandte Märkte bewegt haben,
-mögliche Auslöser (aktuelle Schlagzeilen von tagesschau, Yahoo Finance, CNBC, CoinDesk und Google News),
+mögliche Auslöser (aktuelle Schlagzeilen von tagesschau, CNBC und Google News),
 die aktuelle Prognose, den Hinweis „Schätzung, keine Anlageberatung“ und einen Link zum Dashboard.
 
 ---
