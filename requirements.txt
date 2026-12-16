@@ -1,0 +1,15 @@
+# Getestet mit Python 3.13. Feste Versionen, damit ein Update nichts kaputt macht.
+yfinance==1.8.0
+curl_cffi==0.17.1
+pandas==3.0.5
+numpy==2.5.3
+exchange_calendars==4.13.4
+scikit-learn==1.10.0
+lightgbm==4.7.0
+scipy==1.18.1
+feedparser==6.0.14
+requests==2.34.2
+Jinja2==3.1.6
+PyYAML==6.0.3
+anthropic==2.21.0
+pytest==9.1.1

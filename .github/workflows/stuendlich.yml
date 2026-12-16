@@ -1,0 +1,74 @@
+name: Stündlicher Lauf
+
+on:
+  schedule:
+    - cron: "7 * * * *"   # jede Stunde um :07 (GitHub startet oft ein paar Minuten später)
+  workflow_dispatch:       # Knopf "Run workflow" zum Starten von Hand
+
+permissions:
+  contents: write          # Datenbank im Branch "daten" sichern
+  pages: write             # Dashboard veröffentlichen
+  id-token: write
+  actions: write           # Lauf-Verlauf lesen, Zeitplan aktiv halten
+
+concurrency:
+  group: markt-monitor-daten   # nie zwei Läufe gleichzeitig auf derselben Datenbank
+  cancel-in-progress: false
+
+jobs:
+  lauf:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    env:
+      NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - name: Bibliotheken installieren
+        run: pip install -r requirements.txt
+
+      - name: Datenbank laden
+        run: bash scripts/daten_laden.sh
+
+      - name: Markt-Monitor ausführen
+        run: python -m markt_monitor run
+
+      - name: Datenbank sichern
+        if: always()
+        run: bash scripts/daten_sichern.sh
+
+      - name: Dashboard vorbereiten
+        if: always() && hashFiles('site/index.html') != ''
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+      - name: Dashboard veröffentlichen
+        id: pages
+        if: always() && hashFiles('site/index.html') != ''
+        uses: actions/deploy-pages@v4
+
+      - name: Zeitplan aktiv halten
+        if: always()
+        continue-on-error: true
+        run: gh workflow enable training.yml --repo "$GITHUB_REPOSITORY" || true
+
+      - name: Störung melden (ab 3 Fehlläufen in Folge)
+        if: failure()
+        run: python3 scripts/stoerung_melden.py fehler
+
+      - name: Entwarnung nach Störung
+        if: success()
+        run: python3 scripts/stoerung_melden.py erfolg

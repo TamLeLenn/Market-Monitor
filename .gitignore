@@ -1,0 +1,9 @@
+# Laufzeitdaten (liegen im Branch "daten", nicht im Code)
+daten/*
+!daten/.gitkeep
+site/
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+.env

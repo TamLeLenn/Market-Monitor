@@ -1,0 +1,28 @@
+name: Probe-Nachricht senden
+
+on:
+  workflow_dispatch:   # in GitHub: Actions → "Probe-Nachricht senden" → "Run workflow"
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Datenbank laden (für echte Zahlen in der Probe)
+        run: bash scripts/daten_laden.sh
+      - name: Probe-Nachricht senden
+        run: python -m markt_monitor test-push

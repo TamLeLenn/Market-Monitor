@@ -1,0 +1,57 @@
+name: Wöchentliches Training
+
+on:
+  schedule:
+    - cron: "37 16 * * 0"   # sonntags 16:37 UTC (= 17:37 Uhr Winter / 18:37 Uhr Sommer)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: markt-monitor-daten
+  cancel-in-progress: false
+
+jobs:
+  training:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - name: Bibliotheken installieren
+        run: pip install -r requirements.txt
+
+      - name: Datenbank laden
+        run: bash scripts/daten_laden.sh
+
+      - name: Backtest, Neutraining und Musterdepot-Bilanz
+        run: python -m markt_monitor train
+
+      - name: Datenbank sichern
+        if: always()
+        run: bash scripts/daten_sichern.sh
+
+      - name: Sicherungskopie (90 Tage aufbewahrt)
+        if: always() && hashFiles('daten/markt.db') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: sicherung-datenbank-${{ github.run_id }}
+          path: daten/markt.db
+          retention-days: 90
+
+      - name: Zeitplan aktiv halten
+        if: always()
+        continue-on-error: true
+        run: gh workflow enable stuendlich.yml --repo "$GITHUB_REPOSITORY" || true

@@ -1,0 +1,219 @@
+# =====================================================================
+#  Markt-Monitor – Einstellungen
+#
+#  Hier stellst du alles ein, ohne Programmcode anzufassen.
+#  Nach einer Änderung: Datei speichern und auf GitHub hochladen
+#  (oder direkt auf github.com bearbeiten) – der nächste Lauf nutzt sie.
+#
+#  Regeln für diese Datei (YAML):
+#   - Einrückung mit Leerzeichen, NIE mit Tabulator.
+#   - Alles hinter einem # ist ein Kommentar.
+#   - Prozentwerte werden als Zahl geschrieben: 2.0 bedeutet 2 %.
+#     (Dezimal-PUNKT, nicht Komma!)
+# =====================================================================
+
+# ---------------------------------------------------------------------
+#  1. Märkte
+# ---------------------------------------------------------------------
+#  id:         kurzer Name ohne Leerzeichen/Umlaute (wird intern genutzt)
+#  name:       Anzeigename
+#  ticker:     Kürzel bei Yahoo Finance (auf finance.yahoo.com suchen,
+#              z. B. SAP.DE für SAP an der Xetra, AAPL für Apple)
+#  typ:        index | aktie | devisen | rohstoff | krypto
+#  kalender:   Börsenkalender für Handelszeiten und Feiertage:
+#                XETR = Xetra (Deutschland)      XNYS = New York Stock Exchange
+#                XNAS = Nasdaq                   XLON = London
+#                XPAR = Paris                    XSWX = Schweiz
+#                XTKS = Tokio                    XHKG = Hongkong
+#                CMES = US-Terminbörse (Öl, Gold, …)
+#                FX   = Devisenmarkt (So. 23 Uhr bis Fr. 23 Uhr)
+#                24/7 = rund um die Uhr (Kryptowährungen)
+#  suche:      (optional) Suchbegriff für Google News, Standard = name
+#  stichworte: Begriffe, an denen Schlagzeilen diesem Markt zugeordnet
+#              werden. Kleingeschriebene Begriffe passen unabhängig von
+#              Groß-/Kleinschreibung, andere nur genau so geschrieben.
+#  nachkommastellen: (optional) für die Anzeige des Kurses, Standard 2
+#  alarme:     (optional) eigene Alarm-Schwellen nur für diesen Markt,
+#              gleiche Namen wie unten im Abschnitt "alarme"
+#
+#  Beispiel für eine zusätzliche Aktie (Zeichen # am Zeilenanfang entfernen):
+#  - id: sap
+#    name: SAP
+#    ticker: "SAP.DE"
+#    typ: aktie
+#    kalender: XETR
+#    stichworte: [SAP, Walldorf]
+# ---------------------------------------------------------------------
+maerkte:
+  - id: dax
+    name: DAX
+    ticker: "^GDAXI"
+    typ: index
+    kalender: XETR
+    suche: "DAX Börse"
+    stichworte: [DAX, Dax, Frankfurter Börse, deutsche Aktien, Xetra, German stocks, German shares]
+
+  - id: sp500
+    name: S&P 500
+    ticker: "^GSPC"
+    typ: index
+    kalender: XNYS
+    suche: "S&P 500 Wall Street"
+    stichworte: [S&P 500, S&P, Wall Street, Dow Jones, Dow, Nasdaq, US-Börse, US-Aktien, US stocks, Fed, Federal Reserve]
+
+  - id: nikkei
+    name: Nikkei 225
+    ticker: "^N225"
+    typ: index
+    kalender: XTKS
+    suche: "Nikkei Tokio Börse"
+    stichworte: [Nikkei, Tokio, Tokyo, Japan, Bank of Japan, BoJ, BOJ, Yen]
+
+  - id: eurusd
+    name: Euro/US-Dollar
+    ticker: "EURUSD=X"
+    typ: devisen
+    kalender: FX
+    nachkommastellen: 4
+    suche: "Euro Dollar Kurs"
+    stichworte: [Euro, Dollar, EUR/USD, Devisen, Wechselkurs, EZB, ECB, Fed, Leitzins, Lagarde, Powell, euro, dollar]
+
+  - id: brent
+    name: Brent-Öl
+    ticker: "BZ=F"
+    typ: rohstoff
+    kalender: CMES
+    suche: "Ölpreis Brent"
+    stichworte: [Öl, Ölpreis, Ölpreise, Rohöl, Brent, Opec, OPEC, Opec+, OPEC+, Erdöl, oil, crude]
+    alarme:
+      tag_prozent: 3.0
+
+  - id: gold
+    name: Gold
+    ticker: "GC=F"
+    typ: rohstoff
+    kalender: CMES
+    suche: "Goldpreis"
+    stichworte: [Gold, Goldpreis, Edelmetall, Edelmetalle, gold, bullion]
+
+  - id: bitcoin
+    name: Bitcoin
+    ticker: "BTC-USD"
+    typ: krypto
+    kalender: "24/7"
+    suche: "Bitcoin"
+    stichworte: [Bitcoin, BTC, Krypto, Kryptowährung, Kryptowährungen, bitcoin, crypto, cryptocurrency]
+    alarme:
+      stunde_prozent: 3.0
+      tag_prozent: 5.0
+
+# ---------------------------------------------------------------------
+#  2. Alarm-Regeln ("drastisch")
+# ---------------------------------------------------------------------
+alarme:
+  # Regel a) Starke Bewegung seit der letzten Prüfung (ca. 1 Stunde)
+  stunde_prozent: 2.0
+  # Regel b) Starke Tagesbewegung seit dem letzten Schlusskurs (Bitcoin: seit 24 Std.)
+  tag_prozent: 2.0
+  tag_stufe_prozent: 1.0        # danach erneut bei jedem weiteren vollen Prozent
+  # Regel c) Überraschende Bewegung: so viele Standardabweichungen über der
+  #          üblichen Stundenschwankung (gemessen über "ueberraschung_tage")
+  ueberraschung_sigma: 4.0
+  ueberraschung_tage: 30
+  # Regel d) Ungewöhnliche Entkopplung von den verwandten Märkten
+  entkopplung_sigma: 3.0
+  entkopplung_tage: 30
+  entkopplung_min_r2: 0.10      # nur prüfen, wenn die anderen Märkte mind. 10 % der Bewegung erklären
+  # Regel e) Eröffnungslücke
+  luecke_prozent: 1.5
+  luecke_min_pause_stunden: 6   # nur nach echter Handelspause (Nacht, Wochenende, Feiertag)
+  # Bremse gegen zu viele Nachrichten
+  sperre_stunden: 3             # pro Markt höchstens 1 Alarm in 3 Stunden ...
+  sperre_ausnahme_prozentpunkte: 1.0   # ... außer die Bewegung verstärkt sich um 1 Prozentpunkt
+  # Regeln mit hoher Dringlichkeit (Handy klingelt deutlicher)
+  hohe_prioritaet: [c, d]
+
+# ---------------------------------------------------------------------
+#  3. Datenqualität
+# ---------------------------------------------------------------------
+datenqualitaet:
+  # Größere Sprünge innerhalb 1 Stunde gelten als Datenfehler, bis der
+  # nächste Kurs sie bestätigt. Werte in Prozent je Markttyp.
+  max_sprung_prozent:
+    index: 20
+    aktie: 40
+    devisen: 10
+    rohstoff: 30
+    krypto: 30
+  # Ist der letzte Kurs eines geöffneten Marktes älter, gilt er als
+  # "keine aktuellen Daten" und wird nicht geprüft.
+  max_alter_stunden: 3
+
+# ---------------------------------------------------------------------
+#  4. Datenabruf
+# ---------------------------------------------------------------------
+daten:
+  datenbank: daten/markt.db
+  historie_tage: 730            # Yahoo liefert Stundenwerte für ca. 2 Jahre
+  wiederholungen: 3             # Wiederholungsversuche bei Fehlern
+  wartezeit_sekunden: [5, 15, 45]
+
+# ---------------------------------------------------------------------
+#  5. Push-Nachrichten
+# ---------------------------------------------------------------------
+benachrichtigung:
+  kanal: ntfy                   # ntfy | telegram | beide
+  ntfy_server: https://ntfy.sh
+  # Das geheime ntfy-Topic steht NICHT hier, sondern als GitHub-Secret NTFY_TOPIC.
+  # Für Telegram: GitHub-Secrets TELEGRAM_BOT_TOKEN und TELEGRAM_CHAT_ID.
+  dashboard_url: ""             # leer lassen = automatisch https://<name>.github.io/<repo>/
+
+# ---------------------------------------------------------------------
+#  6. Mögliche Auslöser (Schlagzeilen)
+# ---------------------------------------------------------------------
+nachrichten:
+  aktiv: true
+  max_alter_stunden: 12
+  max_schlagzeilen: 3
+  google_news: true             # zusätzlich Google News je Markt (enthält auch Reuters-Artikel)
+  feeds:
+    - name: tagesschau
+      url: https://www.tagesschau.de/wirtschaft/index~rss2.xml
+    - name: Yahoo Finance
+      url: https://finance.yahoo.com/news/rssindex
+    - name: CNBC
+      url: https://www.cnbc.com/id/20910258/device/rss/rss.html
+    - name: CoinDesk
+      url: https://www.coindesk.com/arc/outboundfeeds/rss/
+  # Erklärung per Claude API – ACHTUNG: kostet Geld!
+  # Grob 2–4 US-Cent pro Alarm mit dem voreingestellten Modell.
+  # Braucht ein eigenes API-Konto (console.anthropic.com) und das
+  # GitHub-Secret ANTHROPIC_API_KEY. Dein Claude-Abo zählt dafür nicht.
+  claude:
+    aktiv: false
+    modell: claude-opus-5-5
+
+# ---------------------------------------------------------------------
+#  7. Prognose
+# ---------------------------------------------------------------------
+prognose:
+  musterlaenge_stunden: 8       # Länge des Musters für die Analog-Suche
+  nachbarn: 20                  # so viele ähnliche Situationen werden ausgewertet
+  seitwaerts_anteil: 0.25       # "seitwärts", wenn erwartete Änderung < 1/4 der üblichen Stundenschwankung
+  spanne: 0.80                  # Wahrscheinlichkeit der angezeigten Spanne
+  backtest_tage: 365            # so weit reicht der Rückblick-Test zurück
+  training_alle_tage: 7         # im Backtest wie live: Neutraining jede Woche
+
+# ---------------------------------------------------------------------
+#  8. Musterdepot: "Was wäre, wenn ich allen Vorschlägen gefolgt wäre?"
+# ---------------------------------------------------------------------
+musterdepot:
+  einsatz_pro_signal_eur: 1000  # Betrag pro Vorschlag
+  # Kosten für Kauf + Verkauf zusammen (Spread/Gebühren) in % des Einsatzes
+  kosten_prozent:
+    index: 0.04
+    aktie: 0.10
+    devisen: 0.02
+    rohstoff: 0.06
+    krypto: 0.15
+  wochenbericht_push: true      # Sonntags eine Push-Nachricht mit der Wochenbilanz
