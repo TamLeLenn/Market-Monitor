@@ -18,6 +18,7 @@ from jinja2 import Environment, FileSystemLoader
 from ..config import PROJEKT, Konfiguration
 from ..daten.speicher import Datenbank, aus_ts
 from ..lage import Lage
+from ..raster import ALLE_VERGLEICHEN_BIS
 from ..zeit import BERLIN, STUNDE, prozent, preis, zeit_text, zahl
 
 log = logging.getLogger(__name__)
@@ -123,7 +124,8 @@ def markt_daten(cfg: Konfiguration, db: Datenbank, lage: Lage, jetzt: pd.Timesta
 def korrelation_daten(cfg: Konfiguration, korr: pd.DataFrame | None) -> dict | None:
     if korr is None or korr.empty:
         return None
-    ids = [m.id for m in cfg.hauptmaerkte if m.id in korr.columns]   # nur die großen Märkte
+    auswahl = cfg.maerkte if len(cfg.maerkte) <= ALLE_VERGLEICHEN_BIS else cfg.hauptmaerkte   # bei vielen: nur große Märkte
+    ids = [m.id for m in auswahl if m.id in korr.columns]
     korr = korr.loc[ids, ids]
     namen = [cfg.markt(i).name for i in korr.columns]
     werte = []
@@ -162,6 +164,7 @@ def baue_dashboard(
         "SELECT zeit, markt, regeln, titel, text, prioritaet, gesendet FROM alarme WHERE zeit >= ? ORDER BY zeit DESC",
         (int((jetzt - pd.Timedelta(days=7)).timestamp()),),
     )
+    alarme7 = alarme7[alarme7["markt"].isin(cfg.ids)]       # entfernte Märkte nicht mehr zeigen
     kuerzlich = set(
         alarme7[alarme7["zeit"] >= int((jetzt - pd.Timedelta(hours=3)).timestamp())]["markt"].tolist()
     )

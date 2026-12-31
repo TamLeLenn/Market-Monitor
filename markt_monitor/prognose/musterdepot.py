@@ -8,7 +8,7 @@ Regeln (bewusst einfach und streng):
   Im Backtest: Stundenkurse aus dem Raster.
 - Kosten je Hin- und Rückkauf nach Markttyp (Spread/Gebühren), siehe config.yaml.
 - Vergleich: "einfach halten" = 1.000 € je Markt die ganze Woche liegen lassen.
-- Große Märkte und Firmen werden getrennt ausgewiesen (gleiche Regeln).
+- Märkte und Firmen werden getrennt ausgewiesen (gleiche Regeln).
 Steuern, Mindestgebühren und Finanzierungskosten von Leerverkäufen sind nicht enthalten.
 """
 from __future__ import annotations
@@ -42,7 +42,7 @@ FARBEN = {
 }
 
 
-GRUPPEN = {"markt": "Große Märkte", "firma": "Firmen"}
+GRUPPEN = {"markt": "Märkte", "firma": "Firmen"}
 
 
 def gruppe_von(cfg: Konfiguration, markt_id: str) -> str | None:
@@ -135,6 +135,7 @@ def aktualisiere_musterdepot(cfg: Konfiguration, db: Datenbank, raster: Raster |
     teile = []
     bt = backtest_tabelle(db)
     if not bt.empty:
+        bt = bt[bt["markt"].isin(cfg.ids)]
         bt = bt.dropna(subset=["ist"]).reset_index(drop=True)
         t = handel(cfg, bt, bt["ist"], "backtest")
         teile.append(t)
@@ -142,7 +143,8 @@ def aktualisiere_musterdepot(cfg: Konfiguration, db: Datenbank, raster: Raster |
             teile.append(halten(cfg, raster, sorted(woche_von(bt["zeit"]).unique()), "backtest", set(bt["markt"])))
     live = live_tabelle(db)
     if not live.empty:
-        live = live.reset_index(drop=True)
+        live = live[live["markt"].isin(cfg.ids)].reset_index(drop=True)
+    if not live.empty:
         r = np.log(live["ausstiegspreis"] / live["livepreis"])
         r = r.where(np.isfinite(r) & live["livepreis"].gt(0) & live["ausstiegspreis"].gt(0), live["ist"])
         teile.append(handel(cfg, live, r, "live"))
@@ -196,7 +198,7 @@ def _rueckblick_satz(bt: pd.DataFrame, gruppe: str, einsatz: float) -> str:
                 "Einzelmodellen zu Recht nicht (siehe „Wie gut ist die Prognose?“). Daher gab es keine Käufe. ")
     else:
         satz = (vorne + f"Hätte man jeden Kaufvorschlag der Gesamtprognose befolgt ({zahl(einsatz, 0)} € je Vorschlag, je eine Stunde), "
-                f"wären das {zahl(n_g, 0)} Käufe mit {euro(g['gewinn_netto'].sum())} nach Kosten gewesen. ")
+                f"{'wäre das 1 Kauf' if n_g == 1 else 'wären das ' + zahl(n_g, 0) + ' Käufe'} mit {euro(g['gewinn_netto'].sum())} nach Kosten gewesen. ")
     return satz + f"Einfach halten ({zahl(einsatz, 0)} € {wer}) hätte {euro(h['gewinn_netto'].sum())} gebracht."
 
 
@@ -241,10 +243,10 @@ def depot_dashboard(cfg: Konfiguration, db: Datenbank, jetzt: pd.Timestamp) -> d
         for var in ("analog_kaufen", "gbm_kaufen", "trend_kaufen"):
             s = bt[bt["variante"] == var]
             if s["trades"].sum():
-                einzel.append(f"{EINZEL[var]}: {euro(s['gewinn_netto'].sum())} bei {zahl(s['trades'].sum(), 0)} Käufen")
+                einzel.append(f"{EINZEL[var]}: {euro(s['gewinn_netto'].sum())} bei {zahl(s['trades'].sum(), 0)} {'Kauf' if s['trades'].sum() == 1 else 'Käufen'}")
         if einzel:
             texte.append("Wer stattdessen jedem Kaufsignal eines Einzelmodells gefolgt wäre"
-                         + (" (große Märkte und Firmen zusammen)" if mehrere else "") + ": " + "; ".join(einzel) + " (nach Kosten).")
+                         + (" (Märkte und Firmen zusammen)" if mehrere else "") + ": " + "; ".join(einzel) + " (nach Kosten).")
     # Verlauf: kumuliertes Ergebnis nach Kosten je Woche (Backtest, danach live)
     verlauf = None
     alle = pd.concat([bt, live[~live["woche"].isin(set(bt["woche"]))] if not live.empty else live])
@@ -257,10 +259,10 @@ def depot_dashboard(cfg: Konfiguration, db: Datenbank, jetzt: pd.Timestamp) -> d
             farbe, gestrichelt = FARBEN[var]
             serien.append({"name": VARIANTEN[var], "werte": [round(float(v), 2) for v in s],
                            "farbe": farbe, "gestrichelt": gestrichelt})
-        wer = "alle großen Märkte und Firmen zusammen" if mehrere else "alle Märkte zusammen"
+        wer = "alle Märkte und Firmen zusammen" if mehrere else "alle Märkte zusammen"
         verlauf = {"titel": f"Kumuliertes Ergebnis nach Kosten in € (je Woche, {wer})",
                    "x": x, "serien": serien, "referenz": 0, "referenz_name": "±0 €", "stellen": 0}
-    typnamen = {"index": "Indizes", "aktie": "Aktien/Firmen", "devisen": "Devisen", "rohstoff": "Rohstoffe", "krypto": "Krypto"}
+    typnamen = {"index": "Indizes", "etf": "ETFs", "aktie": "Aktien/Firmen", "devisen": "Devisen", "rohstoff": "Rohstoffe", "krypto": "Krypto"}
     kosten = ", ".join(f"{typnamen.get(t, t)} {zahl(v, 2)} %" for t, v in cfg.musterdepot["kosten_prozent"].items())
     hinweise = [
         "Strategien: „Gesamtprognose: kaufen“ = bei jeder Prognose „steigt“ kaufen; „+ leerverkaufen“ = zusätzlich bei „fällt“ auf fallende Kurse setzen; "
@@ -271,7 +273,7 @@ def depot_dashboard(cfg: Konfiguration, db: Datenbank, jetzt: pd.Timestamp) -> d
         "Das Musterdepot ist eine Rechnung, kein echtes Depot. Schätzung, keine Anlageberatung.",
     ]
     if any(m.ist_firma for m in cfg.maerkte):
-        hinweise.insert(2, "Große Märkte und Firmen werden getrennt ausgewiesen, aber nach denselben Regeln gerechnet. "
+        hinweise.insert(2, "Märkte und Firmen werden getrennt ausgewiesen, aber nach denselben Regeln gerechnet. "
                            "Eine Firma zählt hier erst mit (auch bei „einfach halten“), wenn es für sie Prognosen gibt.")
     return {"texte": texte, "tabellen": tabellen, "verlauf": verlauf, "hinweise": hinweise}
 
@@ -296,7 +298,7 @@ def _bericht_zeilen(woche: pd.DataFrame, gruppe: str) -> list[str]:
 def wochenbericht_text(cfg: Konfiguration, db: Datenbank, jetzt: pd.Timestamp) -> tuple[str, str] | None:
     """Titel + Text für den wöchentlichen Push (Sonntag) – über die gerade zu Ende gehende Woche.
 
-    Große Märkte und Firmen stehen als eigene Blöcke darin; der Titel nennt die Summe.
+    Märkte und Firmen stehen als eigene Blöcke darin; der Titel nennt die Summe.
     """
     d = _mit_gruppe(cfg, db.tabelle("SELECT * FROM musterdepot WHERE quelle = 'live'"))
     w = woche_von([jetzt]).iloc[0]

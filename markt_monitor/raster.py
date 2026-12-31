@@ -20,6 +20,7 @@ from .kalender import _ns, kalender
 from .zeit import STUNDE
 
 PAUSE_FUER_LUECKE = pd.Timedelta(hours=2)  # längere Kerzen-Abstände gelten als Handelspause
+ALLE_VERGLEICHEN_BIS = 10                   # bis zu so vielen Werten zeigen Übersichten alle (auch Firmen)
 
 
 @dataclass
@@ -43,6 +44,11 @@ class Raster:
     @property
     def hauptmaerkte(self) -> list[str]:
         return [m for m in self.preis.columns if self.haupt is None or m in self.haupt]
+
+    @property
+    def vergleichsmaerkte(self) -> list[str]:
+        """Für Übersichten (Korrelation, Vorlaufeffekte): bei wenigen Werten alle, sonst nur die großen Märkte."""
+        return self.maerkte if len(self.maerkte) <= ALLE_VERGLEICHEN_BIS else self.hauptmaerkte
 
     def ziel(self) -> pd.DataFrame:
         """Tatsächliche log-Rendite H -> H+1 (nur wo eine Prognose sinnvoll war und Daten kamen)."""

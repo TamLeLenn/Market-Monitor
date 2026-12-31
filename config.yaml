@@ -19,7 +19,7 @@
 #  name:       Anzeigename
 #  ticker:     Kürzel bei Yahoo Finance (auf finance.yahoo.com suchen,
 #              z. B. SAP.DE für SAP an der Xetra, AAPL für Apple)
-#  typ:        index | aktie | devisen | rohstoff | krypto
+#  typ:        index | etf | aktie | devisen | rohstoff | krypto
 #  kalender:   Börsenkalender für Handelszeiten und Feiertage:
 #                XETR = Xetra (Deutschland)      XNYS = New York Stock Exchange
 #                XNAS = Nasdaq                   XLON = London
@@ -33,6 +33,7 @@
 #              werden. Kleingeschriebene Begriffe passen unabhängig von
 #              Groß-/Kleinschreibung, andere nur genau so geschrieben.
 #  nachkommastellen: (optional) für die Anzeige des Kurses, Standard 2
+#  waehrung:   (optional) nur für die Anzeige, z. B. EUR oder USD
 #  alarme:     (optional) eigene Alarm-Schwellen nur für diesen Markt,
 #              gleiche Namen wie unten im Abschnitt "alarme"
 #
@@ -45,61 +46,20 @@
 #    stichworte: [SAP, Walldorf]
 # ---------------------------------------------------------------------
 maerkte:
-  - id: dax
-    name: DAX
-    ticker: "^GDAXI"
-    typ: index
+  - id: world_small_cap
+    name: MSCI World Small Cap
+    ticker: "ZPRS.DE"             # State Street SPDR MSCI World Small Cap UCITS ETF (ISIN IE00BCBJG560), Xetra
+    typ: etf
+    waehrung: EUR
     kalender: XETR
-    suche: "DAX Börse"
-    stichworte: [DAX, Dax, Frankfurter Börse, deutsche Aktien, Xetra, German stocks, German shares]
-
-  - id: sp500
-    name: S&P 500
-    ticker: "^GSPC"
-    typ: index
-    kalender: XNYS
-    suche: "S&P 500 Wall Street"
-    stichworte: [S&P 500, S&P, Wall Street, Dow Jones, Dow, Nasdaq, US-Börse, US-Aktien, US stocks, Fed, Federal Reserve]
-
-  - id: nikkei
-    name: Nikkei 225
-    ticker: "^N225"
-    typ: index
-    kalender: XTKS
-    suche: "Nikkei Tokio Börse"
-    stichworte: [Nikkei, Tokio, Tokyo, Japan, Bank of Japan, BoJ, BOJ, Yen]
-
-  - id: eurusd
-    name: Euro/US-Dollar
-    ticker: "EURUSD=X"
-    typ: devisen
-    kalender: FX
-    nachkommastellen: 4
-    suche: "Euro Dollar Kurs"
-    stichworte: [Euro, Dollar, EUR/USD, Devisen, Wechselkurs, EZB, ECB, Fed, Leitzins, Lagarde, Powell, euro, dollar]
-
-  - id: brent
-    name: Brent-Öl
-    ticker: "BZ=F"
-    typ: rohstoff
-    kalender: CMES
-    suche: "Ölpreis Brent"
-    stichworte: [Öl, Ölpreis, Ölpreise, Rohöl, Brent, Opec, OPEC, Opec+, OPEC+, Erdöl, oil, crude]
-    alarme:
-      tag_prozent: 3.0
-
-  - id: gold
-    name: Gold
-    ticker: "GC=F"
-    typ: rohstoff
-    kalender: CMES
-    suche: "Goldpreis"
-    stichworte: [Gold, Goldpreis, Edelmetall, Edelmetalle, gold, bullion]
+    suche: "Small Caps Aktien Börse"
+    stichworte: [small caps, small cap, nebenwerte, MSCI World, Wall Street, Fed, Federal Reserve]
 
   - id: bitcoin
     name: Bitcoin
     ticker: "BTC-USD"
     typ: krypto
+    waehrung: USD
     kalender: "24/7"
     suche: "Bitcoin"
     stichworte: [Bitcoin, BTC, Krypto, Kryptowährung, Kryptowährungen, bitcoin, crypto, cryptocurrency]
@@ -118,7 +78,7 @@ maerkte:
 #  name:   Anzeigename
 #  ticker: Kürzel bei Yahoo Finance (auf finance.yahoo.com suchen).
 #          Ohne Endung = US-Börse (z. B. NVDA), .DE = Xetra (z. B. RHM.DE),
-#          .L = London, .PA = Paris, .SW = Schweiz, .T = Tokio, .HK = Hongkong
+#          .TO = Toronto, .L = London, .PA = Paris, .SW = Schweiz, .T = Tokio, .HK = Hongkong
 #
 #  Optional je Firma (sonst automatisch):
 #    stichworte: [Begriffe, für, Schlagzeilen]   Standard: der Name
@@ -128,7 +88,7 @@ maerkte:
 #
 #  Firmen laufen überall mit: Alarme, Prognose, Musterdepot und
 #  Wochenbericht (dort jeweils als eigener Block "Firmen").
-#  Die Prognose der großen Märkte bleibt davon unberührt.
+#  Die Prognose der Märkte (Abschnitt 1) bleibt davon unberührt.
 #  Neue Firmen: Beim nächsten stündlichen Lauf werden ihre Kurse geladen
 #  und die Modelle neu trainiert (dieser eine Lauf dauert dann einige Minuten).
 #  Eine Prognose gibt es erst, wenn genug Kursgeschichte für einen
@@ -140,22 +100,6 @@ firmen:
     ticker: "NVDA"
     stichworte: [nvidia, Jensen Huang, NVDA]
 
-  - name: Anthropic
-    ticker: "ANT"
-    stichworte: [anthropic, Dario Amodei]
-
-  - name: Oracle
-    ticker: "ORCL"
-    stichworte: [oracle, Larry Ellison, ORCL]
-
-  - name: Rheinmetall
-    ticker: "RHM.DE"
-    stichworte: [rheinmetall, Papperger]
-
-  - name: Ivanhoe Mines
-    ticker: "IVN.TO"              # Börse Toronto, Kurs in kanadischen Dollar
-    stichworte: [ivanhoe, Robert Friedland, Kamoa-Kakula]
-
   - name: Lundin Mining
     ticker: "LUN.TO"              # Börse Toronto, Kurs in kanadischen Dollar
     stichworte: [lundin mining]
@@ -163,10 +107,6 @@ firmen:
   - name: Vertiv
     ticker: "VRT"
     stichworte: [vertiv]
-
-  - name: GE Vernova
-    ticker: "GEV"
-    stichworte: [ge vernova, vernova]
 
 # Alarm-Schwellen für alle Firmen (einzelne Aktien schwanken stärker als
 # ganze Märkte). Alles, was hier nicht steht, gilt wie im Abschnitt "alarme".
@@ -209,6 +149,7 @@ datenqualitaet:
   # nächste Kurs sie bestätigt. Werte in Prozent je Markttyp.
   max_sprung_prozent:
     index: 20
+    etf: 20
     aktie: 40
     devisen: 10
     rohstoff: 30
@@ -276,6 +217,7 @@ musterdepot:
   # Kosten für Kauf + Verkauf zusammen (Spread/Gebühren) in % des Einsatzes
   kosten_prozent:
     index: 0.04
+    etf: 0.10                   # Spread bei einem Small-Cap-ETF ist etwas größer als bei einem Index
     aktie: 0.10
     devisen: 0.02
     rohstoff: 0.06

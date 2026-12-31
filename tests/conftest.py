@@ -14,9 +14,14 @@ from markt_monitor.config import lade_konfiguration  # noqa: E402
 from markt_monitor.daten.speicher import Datenbank  # noqa: E402
 
 
+# Die Tests nutzen eine feste Test-Konfiguration (alle früheren Märkte und einige Firmen),
+# damit sie nicht davon abhängen, was gerade in der echten config.yaml eingetragen ist.
+TEST_CONFIG = Path(__file__).resolve().parent / "testdaten" / "config.yaml"
+
+
 @pytest.fixture
 def cfg():
-    return lade_konfiguration()
+    return lade_konfiguration(TEST_CONFIG)
 
 
 @pytest.fixture

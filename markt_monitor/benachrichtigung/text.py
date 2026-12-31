@@ -6,6 +6,7 @@ import pandas as pd
 from ..alarme.regeln import Treffer
 from ..lage import Lage
 from ..nachrichten.rss import Schlagzeile
+from ..raster import ALLE_VERGLEICHEN_BIS
 from ..zeit import preis, prozent, zeit_text
 
 HINWEIS = "Schätzung, keine Anlageberatung."
@@ -38,7 +39,9 @@ def titel(lage: Lage, treffer: list[Treffer]) -> str:
 def verwandte_zeile(lage: Lage, lagen: dict[str, Lage], korr: pd.DataFrame | None, anzahl: int = 4) -> str:
     """Wie bewegen sich die Märkte, die normalerweise mit diesem zusammenhängen?"""
     mid = lage.markt.id
-    andere = [k for k, l in lagen.items() if k != mid and not l.markt.ist_firma]   # Vergleich: die großen Märkte
+    andere = [k for k in lagen if k != mid]
+    if len(lagen) > ALLE_VERGLEICHEN_BIS:                      # bei vielen Werten: nur mit den großen Märkten vergleichen
+        andere = [k for k in andere if not lagen[k].markt.ist_firma]
     if korr is not None and mid in korr.columns:
         andere.sort(key=lambda k: -abs(korr.loc[mid, k]) if k in korr.columns and pd.notna(korr.loc[mid, k]) else 0)
     teile = []
@@ -52,7 +55,7 @@ def verwandte_zeile(lage: Lage, lagen: dict[str, Lage], korr: pd.DataFrame | Non
             wert = "–"
         kor = ""
         if korr is not None and mid in korr.columns and k in korr.columns and pd.notna(korr.loc[mid, k]):
-            kor = f" (Korr. {korr.loc[mid, k]:+.2f})".replace(".", ",").replace("-", "−")
+            kor = " (Korr. " + f"{korr.loc[mid, k]:+.2f}".replace(".", ",").replace("-", "−") + ")"
         teile.append(f"{l2.markt.name} {wert}{kor}")
     return " · ".join(teile)
 
@@ -67,6 +70,7 @@ def nachrichtentext(
     dashboard_url: str,
     claude_text: str | None = None,
     probe: bool = False,
+    prognose_grund: str | None = None,
 ) -> str:
     m = lage.markt
     z: list[str] = []
@@ -105,6 +109,8 @@ def nachrichtentext(
             z.append(prognose["begruendung"])
         if prognose.get("modell_hinweis"):
             z.append(prognose["modell_hinweis"])
+    elif prognose_grund:
+        z.append(prognose_grund)          # z. B. „Keine Prognose für die erste Handelsstunde …“
     else:
         z.append("Prognose: für diesen Markt gerade keine (geschlossen oder Modell noch nicht trainiert).")
     z.append("")

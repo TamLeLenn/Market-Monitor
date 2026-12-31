@@ -36,7 +36,7 @@ def entkopplungsmodelle(cfg: Konfiguration, raster: Raster | None) -> dict[str, 
     r = raster.rendite[raster.rendite.index > ab].where(~raster.erste_stunde[raster.rendite.index > ab])
     korr = r.corr(min_periods=20)
     modelle = {}
-    haupt = raster.hauptmaerkte          # Vergleich immer nur mit den großen Märkten (auch für Firmen)
+    haupt = raster.vergleichsmaerkte     # bei wenigen Werten alle anderen, sonst nur die großen Märkte
     for m in r.columns:
         partner = [k for k in haupt if k != m and pd.notna(korr.loc[m, k]) and abs(korr.loc[m, k]) >= 0.15]
         if not partner:
@@ -159,7 +159,8 @@ def alarm_schritt(cfg: Konfiguration, db: Datenbank, jetzt: pd.Timestamp, lagen:
         n = Nachricht(
             titel=titel(lage, treffer),
             text=nachrichtentext(lage, treffer, lagen, korr, schlagzeilen.get(m.id, []), prognose,
-                                 cfg.dashboard_url, claude_text),
+                                 cfg.dashboard_url, claude_text,
+                                 prognose_grund=(zusatz.get("prognose_gruende") or {}).get(m.id)),
             hoch=hoch,
             tags=["chart_with_upwards_trend" if (treffer[0].wert or 0) > 0 else "chart_with_downwards_trend"],
             link=cfg.dashboard_url,

@@ -46,13 +46,15 @@ def _modellvergleich(k: Kennzahlen, wer: str = "alle Märkte") -> str:
 def guete_dashboard(cfg: Konfiguration, db: Datenbank) -> dict | None:
     bt = backtest_tabelle(db)
     live = live_tabelle(db)
+    bt = bt[bt["markt"].isin(cfg.ids)] if not bt.empty else bt          # entfernte Märkte nicht mehr zeigen
+    live = live[live["markt"].isin(cfg.ids)] if not live.empty else live
     if bt.empty and live.empty:
         return None
     schwelle = float(cfg.prognose["seitwaerts_anteil"])
     namen = {m.id: m.name for m in cfg.maerkte}
     zeilen, urteile = [], []
     mit_firmen = bool(cfg.firmen)
-    gruppen = [("Alle großen Märkte" if mit_firmen else "Alle Märkte", cfg.hauptmaerkte), ("Alle Firmen", cfg.firmen)]
+    gruppen = [("Alle Märkte", cfg.hauptmaerkte), ("Alle Firmen", cfg.firmen)]
     gesamt_bt = None
     if not bt.empty:
         for titel, liste in gruppen:
@@ -119,7 +121,7 @@ def guete_dashboard(cfg: Konfiguration, db: Datenbank) -> dict | None:
     if basis is not None:
         erklaerung.append(_modellvergleich(basis, "alle Märkte und Firmen" if mit_firmen else "alle Märkte"))
     if mit_firmen:
-        erklaerung.append("Firmen werden nach denselben Regeln geprüft wie die großen Märkte. Eine Firma erscheint hier erst, "
+        erklaerung.append("Firmen werden nach denselben Regeln geprüft wie die Märkte. Eine Firma erscheint hier erst, "
                           "wenn es genug Kursgeschichte für einen ehrlichen Rückblick gibt (bei frischen Börsengängen nach einigen Monaten).")
 
     # Verlauf über die Zeit: Fehler relativ zu "bleibt gleich", gleitend über 4 Wochen

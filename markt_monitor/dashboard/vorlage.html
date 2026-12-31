@@ -80,6 +80,7 @@ h2 { font-size: 18px; margin: 0 0 4px; }
 .raster { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 @media (min-width: 720px) { .raster { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 a.kachel { color: inherit; text-decoration: none; display: block; }
+.raster-titel { grid-column: 1 / -1; font-size: 13px; font-weight: 600; color: var(--text-2); margin: 4px 0 -2px; }
 a.kachel:focus-visible { outline: 2px solid var(--serie-1); outline-offset: 2px; }
 .kachel .kname { font-weight: 650; font-size: 14.5px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 6px; align-items: baseline; }
 .kachel .kpreis { font-size: 19px; font-weight: 650; margin: 6px 0 2px; }
@@ -166,7 +167,7 @@ footer { margin-top: 34px; color: var(--text-2); font-size: 12.5px; border-top: 
     <nav class="verzeichnis" id="inhalt" aria-labelledby="h-inhalt">
       <h2 id="h-inhalt">Inhalt – antippen, um direkt hinzuspringen</h2>
       <ul>
-        <li><a href="#uebersicht"><span class="zeichen" aria-hidden="true">🚦</span><span><b>Übersicht</b><small>alle Märkte auf einen Blick</small></span></a></li>
+        <li><a href="#uebersicht"><span class="zeichen" aria-hidden="true">🚦</span><span><b>Übersicht</b><small>alles auf einen Blick</small></span></a></li>
         <li><a href="#maerkte"><span class="zeichen" aria-hidden="true">📈</span><span><b>Märkte</b><small data-info="maerkte">Kurse und Prognosen</small></span></a></li>
         <li><a href="#firmen"><span class="zeichen" aria-hidden="true">🏢</span><span><b>Firmen</b><small data-info="firmen">einzelne Aktien</small></span></a></li>
         <li><a href="#alarme"><span class="zeichen" aria-hidden="true">🔔</span><span><b>Alarme</b><small data-info="alarme">letzte 7 Tage</small></span></a></li>
@@ -193,7 +194,6 @@ footer { margin-top: 34px; color: var(--text-2); font-size: 12.5px; border-top: 
   <section id="firmen" aria-labelledby="h-firmen">
     <h2 id="h-firmen">Firmen</h2>
     <p class="unter" id="firmen-unter"></p>
-    <div class="raster" id="firmen-kacheln"></div>
     <div id="firmenliste"></div>
   </section>
 
@@ -289,12 +289,17 @@ function kacheln(liste, zielId) {
     ziel.append(a);
   });
 }
+if (FIRMEN.length) document.getElementById("kacheln").append(el("div", "raster-titel", "Märkte"));
 kacheln(HAUPT, "kacheln");
+if (FIRMEN.length) {   // Übersicht zeigt alles auf einen Blick: danach die Firmen
+  document.getElementById("kacheln").append(el("div", "raster-titel", "Firmen"));
+  kacheln(FIRMEN, "kacheln");
+}
 
 /* ---------- Inhaltsverzeichnis: Zusatzinfos ---------- */
 (function () {
   const info = (k, t) => { const e = document.querySelector('[data-info="' + k + '"]'); if (e) e.textContent = t; };
-  info("maerkte", HAUPT.length + " Märkte mit Kurs und Prognose");
+  info("maerkte", HAUPT.length + (HAUPT.length === 1 ? " Markt" : " Märkte") + " mit Kurs und Prognose");
   info("firmen", FIRMEN.length ? FIRMEN.length + (FIRMEN.length === 1 ? " Firma" : " Firmen") : "noch keine eingetragen");
   const n = D.alarme.length;
   info("alarme", n ? n + (n === 1 ? " Alarm" : " Alarme") + " in 7 Tagen" : "keine in den letzten 7 Tagen");
@@ -332,8 +337,14 @@ const BEREICHE = [["24 Std.", 24], ["7 Tage", 24 * 7], ["30 Tage", 24 * 30]];
 const charts = [];
 
 function chartOption(m, stunden) {
-  const ende = m.prognose && m.prognose.band ? m.prognose.band.t1 : m.jetzt_ms;
-  const start = m.jetzt_ms - stunden * 3600e3;
+  let ende = m.prognose && m.prognose.band ? m.prognose.band.t1 : m.jetzt_ms;
+  let start = m.jetzt_ms - stunden * 3600e3;
+  // Börse zu (Wochenende, Feiertag) und im Zeitraum kein Kurs: die letzten Handelsstunden zeigen statt einer leeren Fläche
+  const mitKurs = m.serie.filter(p => p[1] !== null);
+  if (mitKurs.length && mitKurs[mitKurs.length - 1][0] < start) {
+    ende = mitKurs[mitKurs.length - 1][0] + 3600e3;
+    start = ende - stunden * 3600e3;
+  }
   const daten = m.serie.filter(p => p[0] >= start);
   while (daten.length && daten[0][1] === null) daten.shift();
   const stellen = m.nachkommastellen;
@@ -486,9 +497,6 @@ window.addEventListener("resize", () => charts.forEach(c => c.resize()));
   }
   unter.textContent = "Einzelne Aktien – mit Ampel, Alarmen und Prognose wie bei den Märkten. " + (f.schwellen ? "Alarm ab " + f.schwellen + ". " : "") +
     "Firmen hinzufügen oder entfernen: in config.yaml im Abschnitt „firmen“.";
-  kacheln(FIRMEN, "firmen-kacheln");
-  const liste = document.getElementById("firmenliste");
-  liste.style.marginTop = "4px";
   karten(FIRMEN, "firmenliste");
 })();
 

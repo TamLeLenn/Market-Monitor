@@ -36,6 +36,9 @@ MAX_MODELL_ALTER = pd.Timedelta(days=9)
 # ---------------------------------------------------------------- Modelle laden/speichern
 
 def speichere_modelle(db: Datenbank, modelle: dict, parameter: dict[str, EnsembleParameter], jetzt: pd.Timestamp) -> None:
+    # Ein Training umfasst immer alle Märkte: alte Einträge (z. B. entfernter Märkte) vorher löschen,
+    # sonst gälten die Modelle wegen deren altem Datum als veraltet.
+    db.con.execute("DELETE FROM modelle")
     for m, booster in modelle.items():
         db.con.execute("INSERT OR REPLACE INTO modelle (markt, art, inhalt, trainiert) VALUES (?, 'gbm', ?, ?)",
                        (m, gbm.als_text(booster).encode("utf-8"), ts(jetzt)))

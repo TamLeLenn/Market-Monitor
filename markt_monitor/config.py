@@ -15,7 +15,7 @@ import yaml
 
 PROJEKT = Path(__file__).resolve().parent.parent
 
-MARKT_TYPEN = ("index", "aktie", "devisen", "rohstoff", "krypto")
+MARKT_TYPEN = ("index", "etf", "aktie", "devisen", "rohstoff", "krypto")
 KANAELE = ("ntfy", "telegram", "beide")
 
 # Firmen: Börsenkalender und Währung aus der Endung des Yahoo-Kürzels (z. B. RHM.DE -> Xetra, Euro)
@@ -68,6 +68,10 @@ class Konfiguration:
     pfad: Path = PROJEKT / "config.yaml"
 
     # -- Hilfen -----------------------------------------------------------
+    @property
+    def ids(self) -> set[str]:
+        return {m.id for m in self.maerkte}
+
     @property
     def hauptmaerkte(self) -> list[Markt]:
         return [m for m in self.maerkte if not m.ist_firma]
@@ -138,7 +142,7 @@ _FIRMEN_ALARM_STANDARD = {
 
 _STANDARD = {
     "datenqualitaet": {
-        "max_sprung_prozent": {"index": 20, "aktie": 40, "devisen": 10, "rohstoff": 30, "krypto": 30},
+        "max_sprung_prozent": {"index": 20, "etf": 20, "aktie": 40, "devisen": 10, "rohstoff": 30, "krypto": 30},
         "max_alter_stunden": 3,
     },
     "daten": {
@@ -166,7 +170,7 @@ _STANDARD = {
     },
     "musterdepot": {
         "einsatz_pro_signal_eur": 1000,
-        "kosten_prozent": {"index": 0.04, "aktie": 0.10, "devisen": 0.02, "rohstoff": 0.06, "krypto": 0.15},
+        "kosten_prozent": {"index": 0.04, "etf": 0.10, "aktie": 0.10, "devisen": 0.02, "rohstoff": 0.06, "krypto": 0.15},
         "wochenbericht_push": True,
     },
 }
@@ -258,6 +262,7 @@ def _lies_maerkte(eintraege: Any) -> list[Markt]:
                 suche=str(e.get("suche") or e["name"]),
                 nachkommastellen=int(e.get("nachkommastellen", 2)),
                 alarme=dict(e.get("alarme") or {}),
+                waehrung=str(e.get("waehrung") or ""),
             )
         )
     return maerkte
