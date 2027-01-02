@@ -1,0 +1,2 @@
+Dieser Branch enthält nur die Datenbank des Markt-Monitors (markt.db.gz).
+Er wird bei jedem Lauf automatisch überschrieben. Bitte nicht von Hand ändern.
